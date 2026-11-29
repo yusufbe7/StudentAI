@@ -2,13 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Me, Period, Row, Scope } from './api';
 import { api, ApiError } from './api';
 import { haptic, initTelegram, inTelegram, tg } from './tg';
+import { UI } from './assets';
+import { MaskIcon } from './components/Icons';
 import { Podium, PodiumSkeleton } from './components/Podium';
 import { Header, ListRow, ListSkeleton, MePanel, ProfileSheet, ScopeFilter, Segmented } from './components/Parts';
 
 const EMPTY_TEXT: Record<Period, string> = {
-  daily: 'Bugun hali hech kim ball to\'plamadi. Birinchi bo\'ling! 🚀',
-  weekly: 'Bu hafta hali hech kim ball to\'plamadi. Birinchi bo\'ling! 🚀',
-  monthly: 'Bu oy hali hech kim ball to\'plamadi. Birinchi bo\'ling! 🚀',
+  daily: 'Bugun hali hech kim ball to\'plamadi.',
+  weekly: 'Bu hafta hali hech kim ball to\'plamadi.',
+  monthly: 'Bu oy hali hech kim ball to\'plamadi.',
 };
 
 export default function App() {
@@ -102,11 +104,18 @@ export default function App() {
           <div className={`relative z-[3] rounded-t-[28px] bg-card px-3 pt-4 ${searching ? 'mt-5' : ''}`}><ListSkeleton /></div>
         </>
       ) : !rows.length && !error ? (
-        <div className="mx-4 mt-14 text-center">
-          <div className="text-6xl">🏆</div>
-          <p className="mx-auto mt-4 max-w-[280px] text-[17px] font-semibold leading-snug">{searching ? 'Hech kim topilmadi' : EMPTY_TEXT[period]}</p>
+        <div className="mx-4 mt-6 text-center">
+          <img src={UI.trophy} alt="" className="mx-auto w-[210px] animate-pop drop-shadow-[0_10px_30px_rgba(251,191,36,.25)]" />
+          <p className="mx-auto mt-4 max-w-[300px] text-[18px] font-bold leading-snug">{searching ? 'Hech kim topilmadi' : EMPTY_TEXT[period]}</p>
           {!searching && (
-            <button onClick={() => tg?.close()} className="mt-6 rounded-full bg-white px-6 py-3 text-[15px] font-bold text-violet-800 shadow-lg active:scale-95 transition">🧠 Yodlashni boshlash</button>
+            <>
+              <p className="mt-1 text-[15px] text-white/80">Birinchi bo'ling! <img src={UI.rocket} alt="" className="inline h-4 w-auto align-[-2px]" /></p>
+              <button onClick={() => tg?.close()} className="mt-6 inline-flex items-center gap-2.5 rounded-full bg-white py-2.5 pl-3 pr-4 text-[16px] font-bold text-[#4C1D95] shadow-[0_0_24px_rgba(255,255,255,.3)] active:scale-95 transition">
+                <img src={UI.brain} alt="" className="h-8 w-auto" />
+                Yodlashni boshlash
+                <MaskIcon src={UI.arrow} size={18} className="text-[#5B21B6]" />
+              </button>
+            </>
           )}
         </div>
       ) : (

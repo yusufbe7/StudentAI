@@ -1,17 +1,19 @@
 import type { Badge } from '../api';
-import { BADGE_IMG, DIAMOND, PIN } from '../assets';
+import { BADGE_IMG, DIAMOND, PIN, UI } from '../assets';
+
+// Belgi (niqob): rasm shakli, rangi matn rangidan (faol/nofaol holatda o'zgaradi)
+export function MaskIcon({ src, size = 18, className = '' }: { src: string; size?: number; className?: string }) {
+  const m = `url(${src}) center / contain no-repeat`;
+  return <span aria-hidden className={`inline-block shrink-0 bg-current ${className}`} style={{ width: size, height: size, WebkitMask: m, mask: m }} />;
+}
 
 // Olmos (ball belgisi) — dizayn to'plamidan
 export function Diamond({ size = 14 }: { size?: number }) {
   return <img src={DIAMOND} alt="" width={size} height={size} className="inline-block shrink-0 object-contain" style={{ width: size, height: size }} />;
 }
 
-export const BackIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
-);
-export const SearchIcon = () => (
-  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-);
+export const BackIcon = () => <MaskIcon src={UI.back} size={19} />;
+export const SearchIcon = () => <MaskIcon src={UI.search} size={19} />;
 export const CloseIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
 );

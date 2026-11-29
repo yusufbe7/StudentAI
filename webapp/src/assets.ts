@@ -19,5 +19,13 @@ export const BADGE_IMG: Record<string, string> = {
   scholar: img('badge_scholar'),
   streak: img('badge_streak'),
 };
-export const DIAMOND = img('diamond');
+// 2-to'plam (sarlavha, tablar, bo'sh holat, pastki panel): public/ui/
+const ui = (name: string) => `${import.meta.env.BASE_URL}ui/${name}.png`;
+export const UI = {
+  crown: ui('crown'), laurelL: ui('laurel_l'), laurelR: ui('laurel_r'), trophy: ui('trophy'), brain: ui('brain'),
+  crownSmall: ui('crown_small'), rocket: ui('rocket'),
+  // Oq niqob belgilar (rang CSS'dan: currentColor)
+  back: ui('back'), search: ui('search'), calendar: ui('calendar'), trophyIcon: ui('trophy_ic'), cap: ui('cap'), globe: ui('globe'), arrow: ui('arrow'),
+};
+export const DIAMOND = ui('diamond');
 export const PIN = img('pin');
