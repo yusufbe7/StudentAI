@@ -101,3 +101,17 @@ CREATE TABLE unmatched_payments (id TEXT PRIMARY KEY, amount INT, tg_message_id 
 -- settings.json → premium: card_number, card_owner, price_week, price_month, free_questions,
 --                          free_uploads, suffix_min, suffix_max, ttl_min, max_questions_per_file, daily_upload_cap
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
+
+-- points/ → points_log (reyting). Ball faqat serverda, javob tekshirilganda yoziladi:
+-- to'g'ri javob +10, bitta savol uchun kuniga bir marta, kunlik maksimal 2000.
+CREATE TABLE points_log (
+    id           BIGSERIAL PRIMARY KEY,
+    user_id      BIGINT REFERENCES users(id),
+    points       INT NOT NULL,
+    reason       TEXT,
+    question_id  BIGINT NULL,
+    created_at   TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX points_log_created ON points_log (created_at);
+CREATE INDEX points_log_user_created ON points_log (user_id, created_at);
+-- users.hide_from_leaderboard BOOLEAN DEFAULT false  — reytingda "Anonim talaba"
