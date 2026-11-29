@@ -7,6 +7,8 @@ import Dashboard from './pages/Dashboard.jsx';
 import Finance from './pages/Finance.jsx';
 import UsersPage from './pages/Users.jsx';
 import Payments from './pages/Payments.jsx';
+import Premium from './pages/Premium.jsx';
+import Universities from './pages/Universities.jsx';
 import Broadcast from './pages/Broadcast.jsx';
 import Moderation from './pages/Moderation.jsx';
 import Content from './pages/Content.jsx';
@@ -26,6 +28,8 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="finance" element={<Finance />} />
           <Route path="users" element={<UsersPage />} />
           <Route path="payments" element={<Payments />} />
+          <Route path="premium" element={<Premium />} />
+          <Route path="universities" element={<Universities />} />
           <Route path="broadcast" element={<Broadcast />} />
           <Route path="moderation" element={<Moderation />} />
           <Route path="content" element={<Content />} />

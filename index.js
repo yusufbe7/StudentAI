@@ -447,6 +447,16 @@ if (customQ) Object.assign(SUBJECTS, customQ);
 
 let vipUsers    = readJSON(PATHS.vip, []);
 let botSettings = getSettings();
+// AI modellari bir marta yangi standartga o'tkaziladi (extract/explain: Haiku 5.5, solve: Sonnet 5.5).
+// Keyin admin paneldan istalgancha o'zgartirish mumkin.
+(function migrateAiModels() {
+    const st = getSettings();
+    if (st.ai?.modelsMigratedV2) return;
+    st.ai ||= {};
+    delete st.ai.models;
+    st.ai.modelsMigratedV2 = true;
+    saveSettings(st);
+})();
 // Pullik rejim fayldan yuklanadi (bot restart bo'lsa ham saqlanadi)
 let isBotPaidMode = !!(readJSON(PATHS.settings, {}).isPaidMode);
 const timers    = {};
@@ -656,7 +666,7 @@ function adminMainKeyboard(db) {
         ['💰 Pullik versiya','🆓 Bepul versiya'],
         ['🏆 Haftalik musobaqa','🚀 Musobaqani start berish'],
         ['📢 Musobaqa natijalari','👥 Musobaqani boshqarish'],
-        ['📊 Statistika', statusBtn],
+        ['📈 Bot statistikasi', statusBtn],
         [turboBtn, `⏱ Vaqt: ${tl}s`],
         ['🏛 Universitetlar','🎓 Yo\'nalishlar'],
         ['📡 Majburiy kanallar'],
@@ -691,7 +701,11 @@ async function showProfile(ctx) {
     const usersArr = Object.values(db.users).sort((a,b) => (b.score||0) - (a.score||0));
     const rank = usersArr.findIndex(u => String(u.id) === String(userId)) + 1;
     const vipStatus = (user.isVip || vipUsers.includes(userId)) ? '💎 VIP' : '🆓 Oddiy';
-    let msg = `👤 <b>SIZNING PROFILINGIZ</b>\n\n🆔 <b>ID:</b> <code>${userId}</code>\n👤 <b>Ism:</b> ${escapeHTML(user.name||'Kiritilmagan')}\n🎓 <b>OTM:</b> ${escapeHTML(user.univ||'—')}\n📘 <b>Yo'nalish:</b> ${escapeHTML(user.yonalish||'—')}\n📚 <b>Kurs:</b> ${escapeHTML(user.kurs ? onboarding.kursLabel(user) : '—')} · ${escapeHTML(user.semester||'')}\n🏆 <b>Umumiy ball:</b> ${parseFloat(user.score||0).toFixed(1)}\n📈 <b>Reyting o'rni:</b> ${rank>0?rank+'-o\'rin':'—'} (${usersArr.length} tadan)\n⭐ <b>Status:</b> ${vipStatus}\n\n`;
+    const pu = payments.premiumUntil(userId);
+    const vipStatusNew = pu ? `⭐ Premium (${pu === Infinity ? 'muddatsiz' : new Date(pu + 5 * 3600 * 1000).toISOString().slice(0, 10).split('-').reverse().join('.') + ' gacha'})` : '🆓 Bepul';
+    const phone = user.phone ? user.phone.replace(/^(\+?\d{3,5})\d+(\d{2})$/, '$1•••••$2') : '—';
+    const univTxt = user.univ || (user.universityRaw ? `${user.universityRaw} (tasdiqlanmoqda)` : '—');
+    let msg = `👤 <b>SIZNING PROFILINGIZ</b>\n\n🆔 <b>ID:</b> <code>${userId}</code>\n👤 <b>Ism:</b> ${escapeHTML(user.name||'Kiritilmagan')}\n📱 <b>Telefon:</b> ${escapeHTML(phone)}\n🎓 <b>OTM:</b> ${escapeHTML(univTxt)}\n🏆 <b>Umumiy ball:</b> ${parseFloat(user.score||0).toFixed(1)}\n📈 <b>Reyting o'rni:</b> ${rank>0?rank+'-o\'rin':'—'} (${usersArr.length} tadan)\n⭐ <b>Tarif:</b> ${vipStatusNew}\n\n`;
     msg += rank<=3 ? '🌟 Siz TOP-3 talaba siz! Zo\'r!' : rank<=10 ? '🚀 TOP-10 dasiiz! Davom eting!' : '💪 TOP-10 ga kirish uchun ko\'proq mashq qiling!';
     const botUsername = ctx.botInfo?.username || 'StudentAIbot';
     const refCount = user.referralCount || 0;
@@ -701,7 +715,7 @@ async function showProfile(ctx) {
     if (!user.referralVipGiven && refLeft > 0) msg += `\n<i>Yana ${refLeft} ta taklif → 1 oylik VIP 🎁</i>`;
     msg += `\n<code>https://t.me/${botUsername}?start=ref_${userId}</code>`;
     msg += study.profileExtra(userId);
-    return ctx.replyWithHTML(msg, Markup.inlineKeyboard([[Markup.button.callback('👥 Guruhim', 'st:grp')]]));
+    return ctx.replyWithHTML(msg, study.profileButtons(user));
 }
 
 // ============================================================
@@ -716,7 +730,7 @@ async function sendQuestion(ctx, isNew = false) {
         if (s.personalTestId && s.currentSubject === `ut_${s.personalTestId}`) return uploadFeature.finishPersonalTest(ctx, s);
         const wrongCount = (s.wrongs || []).length;
         // Umumiy reytingga faqat tayyor (admin) fanlar ta'sir qiladi; ulashilgan/shaxsiy testlar va xatolar — yo'q
-        const countsForRating = !!(s.currentSubject && SUBJECTS[s.currentSubject]);
+        const countsForRating = study.countsForRating(s.currentSubject);
         if (!s.isTurbo) {
             if (countsForRating) updateGlobalScore(userId, s.userName, ctx.from.username||'Lichka yopiq', s.score, s.activeList?.length||0, wrongCount, s.currentSubject||null);
             else { const dbT = getDb(); if (dbT.users[userId]) { dbT.users[userId].totalTests = (dbT.users[userId].totalTests||0) + 1; saveDb(dbT); } }
@@ -960,18 +974,44 @@ bot.use(async (ctx, next) => {
 // ============================================================
 // RO'YXATDAN O'TISH, YODLASH, GURUHLAR (lib/onboarding.js, lib/study.js)
 // ============================================================
+// Savollar banki (hash bo'yicha takrorlarsiz) va testlar kutubxonasi (tests / user_tests / files)
+const bank = require('./lib/questionBank').createBank(DATA_DIR);
+const library = require('./lib/library').createLibrary({ DATA_DIR, bank, readJSON, writeJSON });
+
 const onboarding = require('./lib/onboarding')(bot, {
     DATA_DIR, getDb, saveDb, getConfig, saveConfig, ADMIN_ID, esc: escapeHTML, readJSON, writeJSON,
     showMainMenu: (ctx) => showSubjectMenu(ctx),
     onRegistered: (ctx, u) => onUserRegistered(ctx, u),
 });
-const study = require('./lib/study')(bot, {
-    DATA_DIR, getDb, saveDb, getConfig, esc: escapeHTML, ADMIN_ID, isAdmin,
-    isVip: (id) => vipUsers.includes(Number(id)) || !!getDb().users[id]?.isVip,
-    getSubjects: () => SUBJECTS, getUploadStore: () => uploadFeature.store, readJSON, writeJSON, onboarding,
-    getLeaderboard, runQuiz, startBuiltinTest, getHandleExplanation: () => uploadFeature.handleExplanation,
-    extraMenuRows, giveVipDays: (id, days) => adminPanel.giveVip(id, days, { notify: false }).catch(() => {}),
+// ⭐ Premium va to'lovlar (noyob summa, userbot, chek skrinshoti)
+const payments = require('./lib/payments')(bot, {
+    DATA_DIR, getDb, saveDb, getSettings, saveSettings, readJSON, writeJSON, ADMIN_ID, esc: escapeHTML, library,
+    giveVip: (id, days, opts) => adminPanel.giveVip(id, days, opts), getVipUsers: () => vipUsers,
 });
+const study = require('./lib/study')(bot, {
+    DATA_DIR, getDb, saveDb, esc: escapeHTML, ADMIN_ID, isAdmin,
+    isPremium: (id) => isAdmin(Number(id)) || payments.isPremium(id), premiumUntil: (id) => payments.premiumUntil(id),
+    freeCount: () => payments.settings().freeQuestions, library, bank, readJSON, writeJSON, onboarding,
+    getLeaderboard, runQuiz, getHandleExplanation: () => uploadFeature.handleExplanation, extraMenuRows,
+});
+bot.hears(i18n.t('uz', 'btn_premium'), (ctx) => payments.showPremium(ctx));
+
+// Tayyor fan (Kompyuter tarmoqlari) kutubxonadagi test sifatida — har bir talaba kabinetida, yuklash hisoblanmaydi
+const BUILTIN_TEST_ID = 'kt';
+function ensureBuiltinTest() {
+    const src = SUBJECTS.kompyuter_tarmoqlari;
+    if (!src?.questions?.length) return;
+    const questions = src.questions.filter((q) => q?.q && Array.isArray(q.options)).map((q) => ({ q: q.q, options: q.options, correct: q.options.indexOf(q.a) >= 0 ? q.options.indexOf(q.a) : null }));
+    const t = library.getTest(BUILTIN_TEST_ID);
+    if (!t) library.createTest({ id: BUILTIN_TEST_ID, ownerId: null, title: src.name || 'Kompyuter tarmoqlari', questions, builtin: true });
+    else library.addToTest(BUILTIN_TEST_ID, questions);
+}
+function linkBuiltin(uid) {
+    const db = getDb(); const u = db.users[uid];
+    if (!u || u.builtinLinked) return;
+    library.link(uid, BUILTIN_TEST_ID, { freeCount: payments.settings().freeQuestions });
+    u.builtinLinked = true; saveDb(db);
+}
 
 // Tugatgan test/takrorlashdan keyin: kanal obunasi bir marta eslatiladi
 function extraMenuRows(ctx) {
@@ -988,6 +1028,7 @@ async function onUserRegistered(ctx, cu) {
     const userId = ctx.from.id;
     stats.newUser();
     study.setReminder(userId, '20:00');
+    linkBuiltin(userId);
     if (!(cu.referralBonusPending && cu.referredBy)) return;
     const REFERRAL_BONUS = 50;
     const REFERRAL_VIP_MILESTONE = 20;
@@ -1181,11 +1222,13 @@ bot.action('show_explanation', async (ctx) => {
     catch (err) { console.error('[explain]', err.message); return ctx.answerCbQuery('Xatolik.').catch(()=>{}); }
 });
 
-bot.action('buy_vip', (ctx) => {
+bot.action('buy_vip', async (ctx) => {
+    await ctx.answerCbQuery().catch(() => {});
+    return payments.showPremium(ctx);
     ctx.session.waitingForReceipt = true;
     const cfg = getConfig();
     const price = (cfg.vipPrice || 10000).toLocaleString('uz-UZ');
-    return ctx.replyWithHTML(`💎 <b>VIP STATUS SOTIB OLISH</b>\n\n💳 Karta: <code>4073420058363577</code>\n👤 Egasi: M.M\n💰 Summa: <b>${price} so'm</b>\n\n📸 To'lovni amalga oshirgach, <b>chekni (rasm)</b> yuboring.`);
+    return ctx.replyWithHTML(`💎 <b>VIP STATUS SOTIB OLISH</b>\n\n💰 Summa: <b>${price} so'm</b>`);
 });
 
 bot.action(/^approve_(\d+)$/, async (ctx) => {
@@ -1495,7 +1538,10 @@ bot.action('tour_add_one', async (ctx) => {
 bot.hears(["⚡️ Blitz (25)","📝 To'liq test"], async (ctx) => {
     const key = ctx.session.currentSubject;
     if (!key || !SUBJECTS[key]) return showSubjectMenu(ctx);
-    return startBuiltinTest(ctx, key, ctx.message.text.includes('25') ? 'blitz' : 'full');
+    const src = study.getSource(key, ctx.from.id) || study.getSource('lt_kt', ctx.from.id);
+    if (!src?.questions.length) return showSubjectMenu(ctx);
+    const list = shuffle(src.questions);
+    return runQuiz(ctx, src.key, ctx.message.text.includes('25') ? list.slice(0, 25) : list);
 });
 
 // Istalgan savollar ro'yxati bilan test (ulashilgan testlar, xatolar): reytingga ta'sir qilmaydi
@@ -1573,10 +1619,10 @@ bot.hears('⚙️ Sozlamalar', (ctx) => ctx.reply('Sozlamalar:', Markup.keyboard
 bot.hears("📝 Ismni o'zgartirish", (ctx) => { const db=getDb(); if(!db.users[ctx.from.id])return; db.users[ctx.from.id].step='edit_name'; saveDb(db); return ctx.reply('Yangi ismingizni kiriting:'); });
 bot.hears("📅 Semestrni o'zgartirish", (ctx) => showSubjectMenu(ctx));
 bot.hears('⬅️ Orqaga (Sozlamalar)', (ctx) => ctx.reply('Sozlamalar:', Markup.keyboard([["📝 Ismni o'zgartirish"],["🎓 Yo'nalishni qayta tanlash"],['⬅️ Orqaga (Fanlar)']]).resize()));
-bot.hears("🎓 Yo'nalishni qayta tanlash", (ctx) => onboarding.restartProfile(ctx));
+bot.hears("🎓 Yo'nalishni qayta tanlash", (ctx) => onboarding.restartUniversity(ctx));
 
 // ─── ADMIN HANDLERLARI ─────────────────────────────────────
-bot.hears('📊 Statistika', async (ctx) => {
+bot.hears('📈 Bot statistikasi', async (ctx) => {
     if (!isAdmin(ctx.from.id)) return;
     const db = getDb();
     const entries = Object.entries(db.users||{});
@@ -2242,12 +2288,30 @@ bot.action('sem_add', async (ctx) => {
 // ============================================================
 const isVipUser = (id) => vipUsers.includes(id) || vipUsers.includes(String(id)) || !!getDb().users[id]?.isVip;
 const uploadFeature = require('./lib/uploadFeature')(bot, {
-    DATA_DIR, getDb, saveDb, isAdmin, isVip: isVipUser, escapeHTML, shuffle, sendQuestion, showSubjectMenu, isValidName, timers,
-    isPaidModeBlocked: (id) => isBotPaidMode && !isVipUser(id) && !isAdmin(id),
+    DATA_DIR, getDb, saveDb, isAdmin, escapeHTML, showSubjectMenu, timers, readJSON, writeJSON,
     getAiSettings: () => getSettings().ai || {},
     onTestFinished: () => stats.testFinished(),
-    shareButton: (u, testId) => study.shareButton(u, testId),
+    library, bank, payments, showTests: (ctx) => study.showSubjects(ctx),
 });
+ensureBuiltinTest();
+// Eski shaxsiy testlar (user_tests/) → kutubxona (maxfiy test, egasi kabinetida); hamma talabaga tayyor fan
+(function migrateLibrary() {
+    let moved = 0;
+    for (const t of uploadFeature.store.allTests()) {
+        if (t.status !== 'ready' || t.migratedToLibrary || library.getTest(t.id)) continue;
+        const qs = t.questions.filter((q) => q?.q && Array.isArray(q.options) && q.options.length >= 2).map((q) => ({ q: q.q, options: q.options, correct: q.correct ?? null, aiGuess: !!q.aiGuess, confidence: q.confidence || null }));
+        if (!qs.length) continue;
+        library.createTest({ id: t.id, ownerId: t.ownerId, title: t.subject || 'Test', isPrivate: true, questions: qs });
+        library.link(t.ownerId, t.id, { fullAccess: true }); // eskidan bor testlar to'liq ochiq qoladi
+        t.migratedToLibrary = true; uploadFeature.store.save(t);
+        moved++;
+    }
+    const db = getDb();
+    let linked = 0;
+    for (const [id, u] of Object.entries(db.users || {})) if (u?.isRegistered && !u.builtinLinked && /^\d+$/.test(id)) { library.link(id, BUILTIN_TEST_ID, { freeCount: payments.settings().freeQuestions }); u.builtinLinked = true; linked++; }
+    if (linked) saveDb(db);
+    if (moved || linked) console.log(`✅ [Kutubxona] ${moved} ta eski test ko'chirildi, ${linked} ta talabaga tayyor fan qo'shildi`);
+})();
 
 // ============================================================
 // 🖥 ADMIN PANEL API (lib/adminPanel.js) — /api/panel/*, kirish: botda /panel
@@ -2261,7 +2325,7 @@ const adminPanel = require('./lib/adminPanel')({
     getWebUsers, saveWebUsers, getWebScores, saveWebScores,
     prepareTournamentQuestions, finalizeTournament,
     clearTourDeadline: () => { if (tourDeadlineTimer) { clearTimeout(tourDeadlineTimer); tourDeadlineTimer = null; } },
-    userTests: uploadFeature.store, stats, readJSON, writeJSON,
+    userTests: uploadFeature.store, stats, readJSON, writeJSON, payments, onboarding, library,
     LIMITS: uploadFeature.LIMITS, LIMIT_KEYS: uploadFeature.LIMIT_KEYS,
     semesterForKurs,
 });
@@ -4265,7 +4329,7 @@ app.post('/api/notify-non-vip', async (req, res) => {
         if (!userId) return res.status(404).json({error:'Foydalanuvchi topilmadi'});
         const cfgVip = getConfig();
         const vipPriceStr = (cfgVip.vipPrice || 10000).toLocaleString('uz-UZ');
-        await bot.telegram.sendMessage(userId,`💎 <b>VIP A'zolik kerak!</b>\n\nWeb orqali test ishlash uchun VIP a'zo bo'lishingiz kerak.\n\n💳 Karta: <code>4073420058363577</code>\n👤 Egasi: M.M\n💰 Summa: <b>${vipPriceStr} so'm</b>`,{parse_mode:'HTML'}).catch(()=>{});
+        await bot.telegram.sendMessage(userId,`⭐ <b>Premium kerak!</b>\n\nWeb orqali test ishlash uchun Premium bo'lishingiz kerak. Botda ⭐ Premium tugmasini bosing.`,{parse_mode:'HTML', ...Markup.inlineKeyboard([[Markup.button.callback('⭐ Premium', 'pm:open')]])}).catch(()=>{});
         res.json({ success:true });
     } catch (err) { res.status(500).json({error:'Xatolik'}); }
 });
@@ -5555,6 +5619,11 @@ async function startBot() {
 }
 
 startBot().catch(err => console.error('❌ startBot xatolik:', err.message));
+// Avtomatik testlar uchun (faqat NODE_ENV=test)
+if (process.env.NODE_ENV === 'test') global.__studentai = { payments, library, bank, uploadFeature };
+// 💳 Userbot: karta xabarlaridan to'lovni avtomatik tasdiqlash (env bo'lmasa o'chiq)
+require('./lib/userbot').startUserbot({ onBankMessage: (text, id) => payments.handleBankMessage(text, id) })
+    .catch((err) => console.error('❌ [userbot]', err.message));
 // To'xtashda: botni to'xtatish va (bo'lsa) ma'lumotlarni Postgres'ga oxirgi marta yozish
 async function shutdown(sig) {
     try { bot.stop(sig); } catch {}

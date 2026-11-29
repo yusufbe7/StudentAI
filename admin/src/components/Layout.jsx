@@ -15,7 +15,9 @@ const NAV = (c = {}) => [
   ] },
   { group: 'Foydalanuvchilar', items: [
     { to: '/users', label: 'Foydalanuvchilar', icon: Users },
-    { to: '/payments', label: "VIP va to'lovlar", icon: Gem, badge: c.pendingPayments },
+    { to: '/premium', label: "Premium va to'lovlar", icon: Gem, badge: c.pendingPayments },
+    { to: '/payments', label: 'Eski cheklar (VIP)', icon: ScrollText },
+    { to: '/universities', label: 'Universitetlar', icon: GraduationCap },
     { to: '/broadcast', label: 'Xabar tarqatish', icon: Megaphone },
   ] },
   { group: 'Kontent', items: [
