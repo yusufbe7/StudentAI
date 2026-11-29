@@ -27,3 +27,12 @@ services:
         sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
+      # Userbot (to'lovni avtomatik tasdiqlash) — bo'lmasa cheklar qo'lda tasdiqlanadi
+      - key: USERBOT_API_ID
+        sync: false
+      - key: USERBOT_API_HASH
+        sync: false
+      - key: USERBOT_SESSION
+        sync: false
+      - key: CARDXABAR_BOT
+        sync: false

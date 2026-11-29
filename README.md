@@ -15,28 +15,47 @@ Talabalar uchun Telegram test boti + web ilova + admin panel.
 | `admin/` | Admin panel (React + Vite), hozircha prototip |
 | `mobile/` | Expo mobil ilova |
 
-## Talaba uchun oqim (/start)
+## Ro'yxatdan o'tish (/start)
 
-1. Salomlashuv va til: o'zbek (lotin), o'zbek (kirill — barcha xabarlar avtomatik o'giriladi), rus.
-2. Universitet: nomidan 2–3 harf yozib qidirish, viloyat bo'yicha tanlash yoki "Ro'yxatda yo'q" (admin tasdiqlaydi).
-3. Yo'nalish: qidiruv yoki yozib qo'shish. 4. Kurs (semestr sanadan avtomatik). 5. Ism: Telegram'dagi ism → tasdiqlash.
-6. Kanal obunasi birinchi test/takrorlashdan keyin so'raladi.
+`REG_NAME → REG_PHONE → REG_UNIVERSITY → MAIN_MENU` (`lib/onboarding.js`)
 
-Asosiy menyu: 📚 Fanlarim · 🧠 Bugungi takrorlash · 📤 Test yuklash · ❌ Xatolarim · 📊 Reyting · 👤 Profil · ⚙️ Sozlamalar.
+1. Ism: 2–50 belgi, faqat harflar (o'zbekcha ismlar uchun `'` va `-` ham), emoji va raqamsiz.
+2. Telefon: faqat **📱 Raqamni ulashish** tugmasi (`request_contact`). `contact.user_id == from.id` tekshiriladi, qo'lda yozilgan raqam qabul qilinmaydi.
+3. Universitet: qidiruv bo'yicha eng mos 5 ta + **➕ Ro'yxatda yo'q — "…" deb saqlash** (`university_raw`, pending). Admin botda yoki panelda (**Universitetlar**) yangi OTM qiladi yoki mavjudiga birlashtiradi.
 
-## Yodlash tizimi (`lib/study.js`)
+Asosiy menyu: 📤 Test yuklash · 🧠 Yodlash · 📚 Mening testlarim · 📊 Statistika · 👤 Profil · ⭐ Premium.
+Til (o'zbek lotin/kirill, rus) Profil → 🌐 Til orqali.
 
-- Leitner qutilari (1 → 1 kun → 3 → 7 → 16 kun); 3-qutiga yetgan savol "yodlangan".
-- 🃏 Kartochka: savol → javobni ko'rsat → Bildim / Bilmadim. Testdagi har javob ham qutini yangilaydi.
-- Progress, 📅 imtihon sanasi → kunlik reja, ⏰ kunlik eslatma (standart 20:00), 🔥 ketma-ket kunlar.
-- 🎓 Imtihon simulyatsiyasi (25/50 savol, umumiy vaqt, 5 balli baho). Bepul: kuniga 1 ta, VIP: cheksiz.
-- Testda xato javobdan keyin to'g'ri javob va "💡 Nega bu javob to'g'ri?" chiqadi.
-- 🌍 Yuklangan testni universitet bilan ulashish; takror savollar birlashtiriladi; 3 xil foydalanuvchi shikoyat qilsa savol yashiriladi (admin qaytara oladi). Birinchi ulashgan: +100 ball va 7 kun VIP.
-- 👥 Guruh havolasi `t.me/<bot>?start=grp_<kod>`: universitet, yo'nalish, kurs avtomatik; guruh reytingi.
-- Reyting: O'zbekiston / universitetim / guruhim.
+## Test yuklash (`lib/uploadFeature.js`)
 
-Tayyor fanlar ro'yxati: `bot_config.json → globalSubjects` (hozircha faqat Kompyuter tarmoqlari).
-Universitetlar ro'yxati: `lib/universities.js` + admin tasdiqlagan `customUniversities`.
+`UPLOAD_WAIT_FILE → UPLOAD_PROCESSING → UPLOAD_CONFIRM → UPLOAD_NAME → UPLOAD_PRIVACY → UPLOAD_DONE`
+
+- .docx/.doc/.pdf/.txt/.xlsx/.csv yoki rasm, 20 MB gacha (Telegram Bot API cheklovi), faylda ≤1000 savol.
+- Fayl hashi: aynan shu fayl oldin yuklangan bo'lsa tahlil o'tkazib yuboriladi.
+- Avval parser (HEMIS `++++`/`====`/`#`, `+`, `*`, `A) B) C)`), topilmasa yoki shubhali bo'lsa AI (Haiku). Rasm va skaner PDF — AI.
+- Har savol bankda: `hash = sha256(normallashgan savol + saralangan variantlar)` (`lib/questionBank.js`), deyarli bir xillari trigram o'xshashligi ≥0.9 bilan topiladi. Bankdagi javoblar qayta ishlatiladi, faqat yangilari AI'ga boradi.
+- ≥80% moslik (kamida 10 savol) → mavjud testga ulanish; 30–80% → yangi test, umumiy javoblar bankdan.
+- Javobsiz savollar AI navbatida (Sonnet, 40 talik), foydalanuvchi kutmaydi; budjet tugasa navbat kutadi.
+
+## Premium va to'lovlar (`lib/payments.js`, `lib/userbot.js`)
+
+| | Bepul | Premium |
+|---|---|---|
+| Test yuklash | 1 marta (kutubxonadagi testga ulanish ham) | Cheksiz |
+| Ko'rinadigan savollar | Har testdan tasodifiy 100 ta | Hammasi |
+
+Narxlar, karta, bepul limitlar — admin panel → **Premium va to'lovlar → Sozlamalar** (kodda yo'q).
+
+- Noyob summa: narx + suffix (pending va oxirgi 24 soatdagilar band). Bitta foydalanuvchida bitta faol to'lov.
+- Userbot (GramJS, shu jarayonda) karta botidan kelgan xabardagi summa bo'yicha to'lovni avtomatik tasdiqlaydi.
+  Sozlash: `node scripts/userbot-login.js` → `USERBOT_SESSION`, va `USERBOT_API_ID`, `USERBOT_API_HASH`, `CARDXABAR_BOT`.
+  Sessiya satri akkauntga to'liq kirish beradi — faqat Render Environment'da saqlang.
+- Userbot o'chiq bo'lsa yoki tasdiq kelmasa: **✅ To'ladim** → 2–3 daqiqadan keyin chek skrinshoti so'raladi → admin tasdiqlaydi.
+- Mos kelmagan to'lovlar adminga keladi (bot va panel); kechikkan to'lov avtomatik ulanmaydi.
+- Fon vazifasi (5 daqiqa): muddati o'tganlar `expired`, premium tugashiga 1 kun qolganda eslatma.
+- Admin: `/premium USER_ID KUNLAR`, `/ulash UNMATCHED_ID USER_ID week|month`.
+
+Ma'lumotlar tuzilmasi: `docs/schema.sql` (hozir JSON fayllarda, Neon'ga zaxiralanadi).
 
 ## Xavfsizlik
 
@@ -46,33 +65,22 @@ Universitetlar ro'yxati: `lib/universities.js` + admin tasdiqlagan `customUniver
 - `/api/tg-auth` Telegram WebApp `initData` imzosini tekshiradi.
 - JSON fayllar atomar yoziladi; buzilgan fayl `<fayl>.corrupt-<vaqt>` ga nusxalanadi.
 
-## Test yuklash qanday ishlaydi
-
-1. Talaba **📤 Test yuklash** ni bosadi va fayl yuboradi.
-2. Parser savollarni ajratadi (bepul, bir zumda). Qo'llab-quvvatlanadigan formatlar:
-   - raqamlangan: `1. Savol` + `A. variant` / `Б) вариант`, to'g'ri javob `*`, `+` yoki `#` bilan, yoki `Javob: B` qatori;
-   - HEMIS: `++++ savol ==== #to'g'ri ==== xato`;
-   - Excel shablon: `Savol | To'g'ri javob | Xato | Xato | Xato | til`.
-3. Parser topa olmasa va `ANTHROPIC_API_KEY` o'rnatilgan bo'lsa, Claude savollarni ajratadi.
-4. Bot fan nomini so'raydi. Test **📚 Mening testlarim** ga qo'shiladi.
-5. Imkoniyatlar: ⚡ Blitz, 📝 To'liq test, 🧠 Yodlash, ❌ Xatolarim, 🤖 javobsizlarga AI javob, 📥 Excel.
-
-Shaxsiy testlar umumiy reytingga ta'sir qilmaydi va kunlik 3 ta test limitiga kirmaydi.
-
 ## Muhit o'zgaruvchilari
 
 | O'zgaruvchi | Standart | Izoh |
 |---|---|---|
 | `BOT_TOKEN`, `ADMIN_ID` | — | majburiy |
 | `ANTHROPIC_API_KEY` | — | bo'lmasa AI funksiyalari o'chiq, qolgani ishlaydi |
-| `AI_MODEL_EXTRACT` | `claude-opus-5-5` | tartibsiz fayldan savol ajratish |
-| `AI_MODEL_SOLVE` | `claude-opus-5-5` | javobsiz savollarga javob topish |
-| `AI_MODEL_EXPLAIN` | `claude-opus-5-5` | "💡 Tushuntirish" |
-| `FREE_UPLOADS` | `1` | VIP bo'lmaganlar uchun bepul fayllar soni |
+| `AI_MODEL_EXTRACT` | `claude-haiku-5-5` | tartibsiz fayldan savol ajratish |
+| `AI_MODEL_SOLVE` | `claude-sonnet-5-5` | javobsiz savollarga javob topish |
+| `AI_MODEL_EXPLAIN` | `claude-haiku-5-5` | "💡 Tushuntirish" |
+| `AI_MONTHLY_BUDGET_USD` | `20` | oylik AI budjet (cheksiz rejim yo'q; panelda o'zgaradi) |
 | `FREE_AI_EXTRACT_CHARS` | `30000` | bepul AI o'qishda matn chegarasi (~150 savol) |
 | `FREE_EXPLAIN_DAILY` / `VIP_EXPLAIN_DAILY` | `3` / `100` | kunlik tushuntirishlar |
-| `FREE_SOLVE_MAX` | `60` | bepul: bir marta, shuncha javobsiz savolgacha |
-| `MAX_UPLOAD_MB` | `15` | fayl hajmi chegarasi |
+| `MAX_UPLOAD_MB` | `20` | fayl hajmi chegarasi (20 dan oshmaydi — Telegram cheklovi) |
+| `USERBOT_API_ID`, `USERBOT_API_HASH`, `USERBOT_SESSION` | — | to'lovni avtomatik tasdiqlash (bo'lmasa — chek skrinshoti) |
+| `CARDXABAR_BOT` | `CardXabarBot` | karta xabarlari keladigan bot username'i |
+| `CARD_MSG_KEYWORD` | `Perevod na kartu` | kirim xabarini tanish uchun so'z |
 
-Arzonroq modelga o'tish uchun, masalan: `AI_MODEL_EXPLAIN=claude-sonnet-5-5`, `AI_MODEL_EXTRACT=claude-haiku-5-5`.
+Skaner fayllarda ajratish sifati past bo'lsa: `AI_MODEL_EXTRACT=claude-sonnet-5-5`. Modellarni admin paneldan ham o'zgartirish mumkin.
 Har bir AI so'rovi va uning taxminiy narxi `<DATA_DIR>/ai_usage.json` ga yoziladi.

@@ -124,8 +124,8 @@ export default function SettingsPage() {
             </div>
           ))}
           <div className="flex items-center justify-between gap-3 py-3">
-            <span className="text-sm"><span className="font-medium">Oylik AI budjet ($)</span><span className="block text-xs text-slate-500">0 — cheksiz. Shu oy: {usd(s.ai.costMonth)}</span></span>
-            <input type="number" min={0} className="input !w-28" value={s.ai.monthlyBudgetUsd} onChange={(e) => setAi({ monthlyBudgetUsd: Number(e.target.value) })} />
+            <span className="text-sm"><span className="font-medium">Oylik AI budjet ($)</span><span className="block text-xs text-slate-500">Cheksiz rejim yo'q: 0 yoki bo'sh — $20. Shu oy: {usd(s.ai.costMonth)}</span></span>
+            <input type="number" min={1} className="input !w-28" value={s.ai.monthlyBudgetUsd} onChange={(e) => setAi({ monthlyBudgetUsd: Number(e.target.value) })} />
           </div>
           <p className="pt-3 text-xs text-slate-500">Narxlar 1 million token uchun (kirish / chiqish). Budjet tugasa AI funksiyalari keyingi oygacha to'xtaydi.</p>
         </Section>
