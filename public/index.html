@@ -1302,8 +1302,9 @@ body.dark .screen-login { background:#0f0f0f; }
   <div class="modal2">
     <button class="modal-close2" onclick="closeAdminModal()">✕</button>
     <div class="modal-title2">🔐 Admin kirish</div>
-    <div class="modal-sub2">Parolni kiriting</div>
-    <div class="field"><input class="field-inp" id="adm-pass-inp" type="password" placeholder="Admin parol" onkeydown="if(event.key==='Enter')checkAdmin()"></div>
+    <div class="modal-sub2">Admin panel login va parolini kiriting (botda /parol bilan o'rnatiladi)</div>
+    <div class="field"><input class="field-inp" id="adm-user-inp" type="text" placeholder="Login" autocomplete="username"></div>
+    <div class="field"><input class="field-inp" id="adm-pass-inp" type="password" placeholder="Parol" autocomplete="current-password" onkeydown="if(event.key==='Enter')checkAdmin()"></div>
     <button class="l-btn" onclick="checkAdmin()">Kirish →</button>
   </div>
 </div>
@@ -1454,7 +1455,39 @@ body.dark .screen-login { background:#0f0f0f; }
 const tg = window.Telegram?.WebApp;
 if(tg){ tg.expand(); tg.enableClosingConfirmation(); }
 
-const ADMIN_SECRET = "AD4863403";
+const ADMIN_SECRET = null; // Admin paroli endi serverda tekshiriladi (/api/panel/login)
+
+// ─── Server bilan xavfsiz aloqa: har bir /api so'roviga token qo'shiladi ───
+// X-Web-Token — web foydalanuvchi sessiyasi (login/ro'yxatdan o'tish/Telegram orqali kirishda beriladi)
+// Authorization — admin sessiyasi (admin kirishda beriladi)
+const WEB_TOKEN_KEY = 'sai_web_token', ADMIN_TOKEN_KEY = 'sai_admin_token';
+(function(){
+  const _fetch = window.fetch.bind(window);
+  window.fetch = async function(url, opts){
+    const path = typeof url === 'string' ? url : (url && url.url) || '';
+    const isApi = path.startsWith('/api/');
+    opts = opts || {};
+    if (isApi) {
+      const h = Object.assign({}, opts.headers || {});
+      try {
+        const wt = localStorage.getItem(WEB_TOKEN_KEY); if (wt) h['X-Web-Token'] = wt;
+        const at = localStorage.getItem(ADMIN_TOKEN_KEY); if (at && !path.startsWith('/api/panel/')) h['Authorization'] = 'Bearer ' + at;
+      } catch {}
+      opts = Object.assign({}, opts, { headers: h });
+    }
+    const res = await _fetch(url, opts);
+    if (isApi) {
+      const set = res.headers.get('X-Web-Token-Set');
+      if (set) { try { localStorage.setItem(WEB_TOKEN_KEY, set); } catch {} }
+      if (res.status === 401 && res.headers.get('X-Auth-Required')) {
+        // Eski sessiya (tokensiz) — qayta kirish kerak
+        try { localStorage.removeItem(SESS_KEY); localStorage.removeItem(WEB_TOKEN_KEY); if (res.headers.get('X-Auth-Required') === 'admin') localStorage.removeItem(ADMIN_TOKEN_KEY); } catch {}
+        if (!window.__authReloading) { window.__authReloading = true; alert('Xavfsizlik uchun qaytadan kiring.'); location.reload(); }
+      }
+    }
+    return res;
+  };
+})();
 const USERS_KEY    = "sb_users_v4";
 const SESS_KEY     = "sb_sess_v5"; // v5: nickname tizimi — yangi sessiya
 const APP_VER_KEY  = "sb_app_ver";
@@ -1674,6 +1707,7 @@ async function tryTgAutoLogin(tgUser) {
       body: JSON.stringify({
         tgId: tgUser.id, tgUsername: tgUser.username || '',
         tgFirstName: tgUser.first_name || '', tgLastName: tgUser.last_name || '',
+        initData: window.Telegram?.WebApp?.initData || '',
       }),
       signal: controller.signal
     });
@@ -5058,10 +5092,18 @@ function renderParts(list){
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeAdminModal();document.getElementById('vip-modal').classList.remove('on');document.getElementById('new-chat-modal').classList.remove('on');document.getElementById('img-viewer').classList.remove('on');closeConfirm();}});
 function openAdminModal(){document.getElementById('adm-modal').classList.add('on');setTimeout(()=>document.getElementById('adm-pass-inp').focus(),100);}
 function closeAdminModal(){document.getElementById('adm-modal').classList.remove('on');}
-function checkAdmin(){
+async function checkAdmin(){
   const val=document.getElementById('adm-pass-inp').value;
+  const login=(document.getElementById('adm-user-inp')?.value||'').trim();
   const adm=getAdm();
-  if(val===adm.pass||val===ADMIN_SECRET){
+  let ok=false, errMsg='Login yoki parol notogri!';
+  try{
+    const r=await fetch('/api/panel/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:login,password:val})});
+    const d=await r.json();
+    if(r.ok&&d.session){ localStorage.setItem(ADMIN_TOKEN_KEY,d.session); ok=true; }
+    else if(d.error) errMsg=d.error;
+  }catch{ errMsg='Server bilan aloqa yo\'q'; }
+  if(ok){
     closeAdminModal();
     // Avval mavjud sessionni tozalash
     if(_socket){_socket.disconnect();_socket=null;_socketName=null;}
@@ -5074,7 +5116,7 @@ function checkAdmin(){
     openApp(adm.username||'admin',true);
   } else {
     document.getElementById('adm-pass-inp').classList.add('err');
-    toast('Parol notogri!','bad');
+    toast(errMsg,'bad');
   }
 }
 
