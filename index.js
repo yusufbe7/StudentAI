@@ -6,6 +6,7 @@ const fs   = require('fs');
 const path = require('path');
 const express = require('express');
 const cron    = require('node-cron');
+const i18n    = require('./lib/i18n');
 
 // ============================================================
 // SOZLAMALAR
@@ -312,15 +313,29 @@ const onlineUsers = new Map(); // name.toLowerCase() → { socketId, name }
 // ============================================================
 // MA'LUMOTLAR BAZASI — yagona funksiyalar
 // ============================================================
+// Fayl buzilgan bo'lsa: nusxasi <fayl>.corrupt-<vaqt> ga saqlanadi (keyingi yozish uni yo'qotmasin),
+// xato logga yoziladi va standart qiymat qaytadi.
+const corruptBackedUp = new Set();
 function readJSON(filePath, defaultValue) {
+    let raw;
     try {
-        if (!fs.existsSync(filePath)) { fs.writeFileSync(filePath, JSON.stringify(defaultValue, null, 2)); return defaultValue; }
-        return JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    } catch (err) { console.error(`[DB] ${filePath}:`, err.message); return defaultValue; }
+        if (!fs.existsSync(filePath)) { writeJSON(filePath, defaultValue); return defaultValue; }
+        raw = fs.readFileSync(filePath, 'utf8');
+        return JSON.parse(raw);
+    } catch (err) {
+        console.error(`[DB] ${filePath}:`, err.message);
+        if (raw !== undefined && raw.trim() && !corruptBackedUp.has(filePath)) {
+            corruptBackedUp.add(filePath);
+            try { fs.copyFileSync(filePath, `${filePath}.corrupt-${Date.now()}`); console.error(`[DB] ⚠️ Buzilgan fayl nusxalandi: ${filePath}.corrupt-*`); } catch {}
+        }
+        return defaultValue;
+    }
 }
+// Atomar yozish: avval vaqtinchalik faylga, keyin nomini almashtirish (yarim yozilgan fayl qolmaydi)
 function writeJSON(filePath, data) {
-    try { fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8'); }
-    catch (err) { console.error(`[DB] write ${filePath}:`, err.message); }
+    const tmp = `${filePath}.${process.pid}.tmp`;
+    try { fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8'); fs.renameSync(tmp, filePath); }
+    catch (err) { console.error(`[DB] write ${filePath}:`, err.message); try { fs.unlinkSync(tmp); } catch {} }
 }
 
 const getDb        = () => readJSON(PATHS.db, { users: {}, settings: {} });
@@ -380,6 +395,20 @@ const BASE_DIRS = ['Dasturiy Injiniring', 'Kiberxavfsizlik', "Sun'iy intelekt"];
         if (moved) saveDb(db);
         console.log(`✅ [Migratsiya] Alfraganus + 2-kurs/3-semestr (Kompyuter tarmoqlari). ${moved} ta 2-kurs talabasi 3-semestrga o'tkazildi`);
     }
+})();
+
+// Faqat "Kompyuter tarmoqlari" — hamma universitet va yo'nalishlar uchun umumiy fan.
+// Eski yo'nalish-fanlar ro'yxati tozalanadi (zaxira nusxa: subjectsByDirectionBackup).
+(function migrateOnlyComputerNetworks() {
+    const cfg = getConfig();
+    cfg.migrations ||= [];
+    if (cfg.migrations.includes('only_kt_v1')) return;
+    cfg.subjectsByDirectionBackup = cfg.subjectsByDirection || {};
+    cfg.subjectsByDirection = {};
+    cfg.globalSubjects = [{ key: 'kompyuter_tarmoqlari', name: 'Kompyuter tarmoqlari', icon: '🌐' }];
+    cfg.migrations.push('only_kt_v1');
+    saveConfig(cfg);
+    console.log('✅ [Migratsiya] Faqat Kompyuter tarmoqlari fani qoldirildi');
 })();
 
 // Ro'yxatdan o'tish: kurs bo'yicha semestr va mavjud kurslar
@@ -643,153 +672,15 @@ function adminMainKeyboard(db) {
     ]).resize();
 }
 
+// Asosiy menyu (lib/study.js): Fanlarim, Bugungi takrorlash, Test yuklash, Xatolarim, Reyting, Profil
 function showSubjectMenu(ctx) {
-
     try {
-
-        const db = getDb();
-        const userId = ctx.from.id;
-        const user = db.users[userId];
-        const tour = db.tournament;
-
-        // USER YO'Q
-        if (!user || !user.isRegistered) {
-            return ctx.reply(
-                "⚠️ Iltimos, avval /start bosing va ro'yxatdan o'ting."
-            );
-        }
-
-        // ESKI USERLAR UCHUN FIX
-        if (!user.semester) {
-            user.semester = '2-semestr';
-            saveDb(db);
-        }
-
-        const yonalish = user.yonalish || '';
-        const semester = user.semester || '2-semestr';
-
-        const cfg = getConfig();
-
-        // FANLARNI OLISH
-        let subs = getSubjectsBySemester(
-            cfg,
-            yonalish,
-            semester
-        );
-
-        // ESKI YO'NALISHLAR UCHUN FIX
-        if (!subs.length) {
-
-            const baseYonalish = yonalish
-                .replace(/\s+[12]-semestr$/i, '')
-                .trim();
-
-            const found = Object.keys(
-                cfg.subjectsByDirection || {}
-            ).find(key => key === baseYonalish);
-
-            if (found) {
-
-                subs = getSubjectsBySemester(
-                    cfg,
-                    found,
-                    semester
-                );
-            }
-        }
-
-        // AGAR HALI HAM FAN TOPILMASA
-        if (!subs.length) {
-
-            console.log(
-                '[FAN TOPILMADI]',
-                yonalish,
-                semester
-            );
-
-            return ctx.reply(
-                "❌ Bu yo'nalish uchun fan topilmadi."
-            );
-        }
-
-        // KEYBOARD YASASH
-        let keyboard = [];
-
-        for (let i = 0; i < subs.length; i += 2) {
-
-            const row = [];
-
-            // 1-fan
-            if (subs[i]) {
-                row.push(
-                    `${subs[i].icon} ${subs[i].name}`
-                );
-            }
-
-            // 2-fan
-            if (subs[i + 1]) {
-                row.push(
-                    `${subs[i + 1].icon} ${subs[i + 1].name}`
-                );
-            }
-
-            keyboard.push(row);
-        }
-
-        // MUSOBAQA
-        if (
-            tour?.isActive &&
-            !user.tourFinished
-        ) {
-            keyboard.unshift([
-                '🏆 Xalqaro test musobaqa'
-            ]);
-        }
-
-        // TURBO
-        if (db.settings?.turboMode) {
-            keyboard.push([
-                '🚀 TURBO YODLASH'
-            ]);
-        }
-
-        // TEST YUKLASH (AI)
-        keyboard.push([
-            '📤 Test yuklash',
-            '📚 Mening testlarim'
-        ]);
-
-        // ODDIY MENYU
-        keyboard.push([
-            '📊 Reyting',
-            '👤 Profil'
-        ]);
-
-        keyboard.push([
-            '⚙️ Sozlamalar'
-        ]);
-
-        // MENYU YUBORISH
-        return ctx.replyWithHTML(
-
-            `👤 <b>Foydalanuvchi:</b> ${escapeHTML(user.name || 'Talaba')}\n` +
-            `🎓 <b>Yo'nalish:</b> ${escapeHTML(yonalish || "Noma'lum")}\n` +
-            `📚 <b>Semestr:</b> ${escapeHTML(semester)}\n\n` +
-            `Fanni tanlang:`,
-
-            Markup.keyboard(keyboard).resize()
-        );
-
+        const user = getDb().users[ctx.from.id];
+        if (!user || !user.isRegistered) return ctx.reply("⚠️ Iltimos, avval /start bosing va ro'yxatdan o'ting.");
+        return study.showMainMenu(ctx);
     } catch (err) {
-
-        console.error(
-            '[Menu Error]',
-            err
-        );
-
-        return ctx.reply(
-            '❌ Menyuni yuklashda xatolik. Qaytadan /start bosing.'
-        );
+        console.error('[Menu Error]', err);
+        return ctx.reply('❌ Menyuni yuklashda xatolik. Qaytadan /start bosing.');
     }
 }
 async function showProfile(ctx) {
@@ -800,7 +691,7 @@ async function showProfile(ctx) {
     const usersArr = Object.values(db.users).sort((a,b) => (b.score||0) - (a.score||0));
     const rank = usersArr.findIndex(u => String(u.id) === String(userId)) + 1;
     const vipStatus = (user.isVip || vipUsers.includes(userId)) ? '💎 VIP' : '🆓 Oddiy';
-    let msg = `👤 <b>SIZNING PROFILINGIZ</b>\n\n🆔 <b>ID:</b> <code>${userId}</code>\n👤 <b>Ism:</b> ${escapeHTML(user.name||'Kiritilmagan')}\n🎓 <b>OTM:</b> ${escapeHTML(user.univ||'—')}\n📚 <b>Kurs:</b> ${escapeHTML(user.kurs||'—')}\n🏆 <b>Umumiy ball:</b> ${parseFloat(user.score||0).toFixed(1)}\n📈 <b>Reyting o'rni:</b> ${rank>0?rank+'-o\'rin':'—'} (${usersArr.length} tadan)\n⭐ <b>Status:</b> ${vipStatus}\n\n`;
+    let msg = `👤 <b>SIZNING PROFILINGIZ</b>\n\n🆔 <b>ID:</b> <code>${userId}</code>\n👤 <b>Ism:</b> ${escapeHTML(user.name||'Kiritilmagan')}\n🎓 <b>OTM:</b> ${escapeHTML(user.univ||'—')}\n📘 <b>Yo'nalish:</b> ${escapeHTML(user.yonalish||'—')}\n📚 <b>Kurs:</b> ${escapeHTML(user.kurs ? onboarding.kursLabel(user) : '—')} · ${escapeHTML(user.semester||'')}\n🏆 <b>Umumiy ball:</b> ${parseFloat(user.score||0).toFixed(1)}\n📈 <b>Reyting o'rni:</b> ${rank>0?rank+'-o\'rin':'—'} (${usersArr.length} tadan)\n⭐ <b>Status:</b> ${vipStatus}\n\n`;
     msg += rank<=3 ? '🌟 Siz TOP-3 talaba siz! Zo\'r!' : rank<=10 ? '🚀 TOP-10 dasiiz! Davom eting!' : '💪 TOP-10 ga kirish uchun ko\'proq mashq qiling!';
     const botUsername = ctx.botInfo?.username || 'StudentAIbot';
     const refCount = user.referralCount || 0;
@@ -809,7 +700,8 @@ async function showProfile(ctx) {
     msg += `\n\n🔗 <b>Referral:</b> <b>${refCount}/20</b> do'st taklif qilindi${refVipDone}`;
     if (!user.referralVipGiven && refLeft > 0) msg += `\n<i>Yana ${refLeft} ta taklif → 1 oylik VIP 🎁</i>`;
     msg += `\n<code>https://t.me/${botUsername}?start=ref_${userId}</code>`;
-    return ctx.replyWithHTML(msg);
+    msg += study.profileExtra(userId);
+    return ctx.replyWithHTML(msg, Markup.inlineKeyboard([[Markup.button.callback('👥 Guruhim', 'st:grp')]]));
 }
 
 // ============================================================
@@ -823,7 +715,13 @@ async function sendQuestion(ctx, isNew = false) {
     if (!s.activeList || s.index >= s.activeList.length) {
         if (s.personalTestId && s.currentSubject === `ut_${s.personalTestId}`) return uploadFeature.finishPersonalTest(ctx, s);
         const wrongCount = (s.wrongs || []).length;
-        if (!s.isTurbo) { updateGlobalScore(userId, s.userName, ctx.from.username||'Lichka yopiq', s.score, s.activeList?.length||0, wrongCount, s.currentSubject||null); stats.testFinished(); }
+        // Umumiy reytingga faqat tayyor (admin) fanlar ta'sir qiladi; ulashilgan/shaxsiy testlar va xatolar — yo'q
+        const countsForRating = !!(s.currentSubject && SUBJECTS[s.currentSubject]);
+        if (!s.isTurbo) {
+            if (countsForRating) updateGlobalScore(userId, s.userName, ctx.from.username||'Lichka yopiq', s.score, s.activeList?.length||0, wrongCount, s.currentSubject||null);
+            else { const dbT = getDb(); if (dbT.users[userId]) { dbT.users[userId].totalTests = (dbT.users[userId].totalTests||0) + 1; saveDb(dbT); } }
+            stats.testFinished();
+        }
         const total = s.activeList?.length || 1;
         const percent = ((s.score / total) * 100).toFixed(1);
         let resultMsg = s.isTurbo
@@ -840,16 +738,19 @@ async function sendQuestion(ctx, isNew = false) {
         } else if (!s.isTurbo) resultMsg += '🌟 <b>Ajoyib! Hech qanday xato qilmadingiz!</b>';
         s.isTurbo = false;
         const wrongsForRetry = [...(s.wrongs||[])];
-        const retryBtn = wrongsForRetry.length > 0 ? Markup.inlineKeyboard([[Markup.button.callback('❌ Xatolardan qayta test','retry_wrongs')]]) : undefined;
+        const nextRows = [];
+        if (wrongsForRetry.length > 0) nextRows.push([Markup.button.callback('❌ Xatolardan qayta test','retry_wrongs')]);
+        if (s.currentSubject && study.getSource(s.currentSubject, userId)) nextRows.push([Markup.button.callback('⚡ Yana Blitz','st:b:'+s.currentSubject), Markup.button.callback('📚 Fan sahifasi','st:s:'+s.currentSubject)]);
         try {
-            await ctx.replyWithHTML(resultMsg, Markup.keyboard([["⚡️ Blitz (25)","📝 To'liq test"],['⬅️ Orqaga (Fanlar)']]).resize());
-            if (retryBtn) await ctx.replyWithHTML('🔁 Faqat xato javob bergan savollarni qayta ishlashni xohlaysizmi?', retryBtn);
+            await ctx.replyWithHTML(resultMsg, study.mainKeyboard(ctx, getDb().users[userId]));
+            if (nextRows.length) await ctx.replyWithHTML('👇 Keyingi qadam:', Markup.inlineKeyboard(nextRows));
         }
         catch { await ctx.reply(`Test yakunlandi! To'g'ri: ${s.score}, Xato: ${wrongsForRetry.length}`); }
         s.lastWrongs = wrongsForRetry;
         return;
     }
 
+    s.awaitNext = false;
     const qData = s.activeList[s.index];
     if (!qData?.q) { s.index++; return sendQuestion(ctx, true); }
 
@@ -883,7 +784,7 @@ async function sendQuestion(ctx, isNew = false) {
     s.currentOptions.forEach((opt, i) => { text += `<b>${labels[i]})</b> ${escapeHTML(opt)}\n\n`; });
     const inlineBtn = Markup.inlineKeyboard([
         s.currentOptions.map((_,i) => Markup.button.callback(['🔵','🟢','🟡','🔴','🟣','🟠'][i]+' '+labels[i],`ans_${i}`)),
-        [Markup.button.callback('💡 Tushuntirish','show_explanation')],
+        [Markup.button.callback('💡 Tushuntirish','show_explanation'), Markup.button.callback('⚠️ Xato savol','report_q')],
         [Markup.button.callback('🛑 Testni to\'xtatish','stop_test')],
     ]);
     if (hasImage) { await ctx.replyWithPhoto({source:imageSource},{caption:text,parse_mode:'HTML',...inlineBtn}); }
@@ -1032,125 +933,106 @@ bot.use(async (ctx, next) => {
     if (ctx.from?.id) stats.touch(ctx.from.id);
     return next();
 });
+// ── Til: kirill tanlaganlarga barcha xabarlar kirillda; rus/kirill tugmalar asl nomiga qaytariladi ──
 bot.use(async (ctx, next) => {
-    if (ctx.message?.text === '/start') return next();
+    if (ctx.message?.text) ctx.message.text = i18n.canonButton(ctx.message.text);
+    const lang = ctx.from?.id ? getDb().users[ctx.from.id]?.lang : null;
+    if (lang === 'uzc') ctx.telegram = i18n.wrapTelegram(ctx.telegram);
+    return next();
+});
+// ── Majburiy obuna: ro'yxatdan o'tgan va kamida 1 ta test/takrorlash qilganlardan so'raladi ──
+bot.use(async (ctx, next) => {
+    if (ctx.message?.text?.startsWith('/start')) return next();
     if (ctx.callbackQuery) return next();
+    if (!ctx.from?.id || isAdmin(ctx.from.id)) return next();
+    const u = getDb().users[ctx.from.id];
+    if (!u?.isRegistered || !((u.totalTests || 0) >= 1 || study.streakOf(ctx.from.id) > 0 || u.subscribeAsked)) return next();
     try {
         const subscribed = await checkSubscription(ctx);
         if (!subscribed) {
             const keyboard = await getSubKeyboard(ctx);
-            return ctx.reply('⚠️ Botdan foydalanish uchun quyidagi kanallarga obuna bo\'ling!', keyboard).catch(()=>{});
+            return ctx.reply('⚠️ Botdan foydalanishni davom ettirish uchun quyidagi kanallarga obuna bo\'ling!', keyboard).catch(()=>{});
         }
     } catch (err) { console.error('[Sub check]', err.message); }
     return next();
 });
 
 // ============================================================
+// RO'YXATDAN O'TISH, YODLASH, GURUHLAR (lib/onboarding.js, lib/study.js)
+// ============================================================
+const onboarding = require('./lib/onboarding')(bot, {
+    DATA_DIR, getDb, saveDb, getConfig, saveConfig, ADMIN_ID, esc: escapeHTML, readJSON, writeJSON,
+    showMainMenu: (ctx) => showSubjectMenu(ctx),
+    onRegistered: (ctx, u) => onUserRegistered(ctx, u),
+});
+const study = require('./lib/study')(bot, {
+    DATA_DIR, getDb, saveDb, getConfig, esc: escapeHTML, ADMIN_ID, isAdmin,
+    isVip: (id) => vipUsers.includes(Number(id)) || !!getDb().users[id]?.isVip,
+    getSubjects: () => SUBJECTS, getUploadStore: () => uploadFeature.store, readJSON, writeJSON, onboarding,
+    getLeaderboard, runQuiz, startBuiltinTest, getHandleExplanation: () => uploadFeature.handleExplanation,
+    extraMenuRows, giveVipDays: (id, days) => adminPanel.giveVip(id, days, { notify: false }).catch(() => {}),
+});
+
+// Tugatgan test/takrorlashdan keyin: kanal obunasi bir marta eslatiladi
+function extraMenuRows(ctx) {
+    const db = getDb();
+    const u = db.users[ctx.from.id] || {};
+    const rows = [];
+    if (db.tournament?.isActive && !u.tourFinished) rows.push(['🏆 Xalqaro test musobaqa']);
+    if (db.settings?.turboMode) rows.push(['🚀 TURBO YODLASH']);
+    return rows;
+}
+
+// Ro'yxatdan o'tish tugaganda: statistika, eslatma, referral bonusi
+async function onUserRegistered(ctx, cu) {
+    const userId = ctx.from.id;
+    stats.newUser();
+    study.setReminder(userId, '20:00');
+    if (!(cu.referralBonusPending && cu.referredBy)) return;
+    const REFERRAL_BONUS = 50;
+    const REFERRAL_VIP_MILESTONE = 20;
+    const refId = cu.referredBy;
+    const db2 = getDb();
+    if (!db2.users[refId]) return;
+    db2.users[refId].score = (db2.users[refId].score || 0) + REFERRAL_BONUS;
+    db2.users[refId].referralCount = (db2.users[refId].referralCount || 0) + 1;
+    if (db2.users[userId]) db2.users[userId].referralBonusPending = false;
+    const refCount = db2.users[refId].referralCount;
+    saveDb(db2);
+    await ctx.telegram.sendMessage(refId,
+        `🎉 <b>Do'stingiz ro'yxatdan o'tdi!</b>\n\n👥 Taklif qilganlaringiz soni: <b>${refCount} ta</b>\n🏆 Sizga <b>+${REFERRAL_BONUS} ball</b> berildi! 🎁\n\n${refCount < REFERRAL_VIP_MILESTONE ? `⭐ <b>${REFERRAL_VIP_MILESTONE - refCount} ta</b> do'st yana taklif qilsangiz — <b>1 oylik VIP</b> sovg'a!` : ''}`,
+        {parse_mode:'HTML'}
+    ).catch(()=>{});
+    if (refCount >= REFERRAL_VIP_MILESTONE && !db2.users[refId].referralVipGiven) {
+        const db3 = getDb();
+        if (db3.users[refId]) { db3.users[refId].referralVipGiven = true; saveDb(db3); }
+        await adminPanel.giveVip(refId, 30, { notify: false }).catch(()=>{});
+        const vipEnd2 = getDb().users[refId]?.vipEnd || Date.now() + 30 * 24 * 60 * 60 * 1000;
+        await ctx.telegram.sendMessage(refId,
+            `🏆 <b>TABRIKLAYMIZ!</b>\n\n🎊 Siz <b>${REFERRAL_VIP_MILESTONE} ta do'st</b> taklif qildingiz!\n\n💎 Sizga <b>1 OYLIK VIP</b> sovg'a berildi!\n📅 Amal qilish muddati: <b>${new Date(vipEnd2).toLocaleDateString('ru-RU')}</b> gacha`,
+            {parse_mode:'HTML'}
+        ).catch(()=>{});
+    }
+}
+
+// ============================================================
 // /start
 // ============================================================
 bot.start(async (ctx) => {
-    const db = getDb();
-    const userId = ctx.from.id;
-    const user = db.users[userId];
-
-    // ── Referral: /start ref_12345 ─────────────────────────────
-    const startPayload = ctx.startPayload;
-
-    if (startPayload && startPayload.startsWith('ref_')) {
+    // Referral: /start ref_12345
+    const startPayload = ctx.startPayload || '';
+    if (startPayload.startsWith('ref_')) {
         const referrerId = parseInt(startPayload.replace('ref_', ''));
-
-        if (referrerId && referrerId !== userId) {
-            if (!db.users[userId]?.referredBy) {
-
-                if (!db.users[userId]) {
-                    db.users[userId] = {};
-                }
-
-                db.users[userId].referredBy = referrerId;
-                db.users[userId].referralBonusPending = true;
-            }
-        }
-    }
-
-    // ─────────────────────────────────────────────────────────────
-
-    if (user?.isRegistered) {
-
-        // ESKI USERLAR UCHUN FIX
-        if (!user.semester) {
-            user.semester = '2-semestr';
+        const db = getDb();
+        const userId = ctx.from.id;
+        if (referrerId && referrerId !== userId && !db.users[userId]?.isRegistered && !db.users[userId]?.referredBy) {
+            db.users[userId] ||= { id: userId, score: 0, totalTests: 0, isRegistered: false };
+            db.users[userId].referredBy = referrerId;
+            db.users[userId].referralBonusPending = true;
             saveDb(db);
         }
-
-        await ctx.reply(
-            `Xush kelibsiz, ${escapeHTML(user.name)}! 😊`
-        );
-
-        await showSubjectMenu(ctx);
-
-        // Yangi imkoniyatlar haqida bir marta xabar
-        if (!user.featureIntroShown) {
-            user.featureIntroShown = true;
-            saveDb(db);
-            await ctx.replyWithHTML(uploadFeature.FEATURE_INTRO).catch(()=>{});
-        }
-        return;
     }
-
-    // YANGI USER YARATISH
-    if (!db.users[userId]) {
-
-        db.users[userId] = {
-            id: userId,
-            username: ctx.from.username || "Noma'lum",
-
-            name: '',
-            univ: '',
-            kurs: '',
-            yonalish: '',
-
-            // SEMESTER
-            semester: '2-semestr',
-
-            score: 0,
-            totalTests: 0,
-
-            step: 'wait_name',
-            isRegistered: false
-        };
-
-    } else {
-
-        db.users[userId].step = 'wait_name';
-        db.users[userId].isRegistered = false;
-
-        // ESKI USERLAR UCHUN
-        if (!db.users[userId].semester) {
-            db.users[userId].semester = '2-semestr';
-        }
-    }
-
-    saveDb(db);
-
-    const existingName = db.users[userId].name;
-
-    if (existingName && isValidName(existingName)) {
-
-        return ctx.replyWithHTML(
-            `✨ <b>Assalomu alaykum!</b>\n\n` +
-            `Avvalgi ismingiz: <b>${escapeHTML(existingName)}</b>\n\n` +
-            `Ism va familiyangizni qayta kiriting:`,
-
-            Markup.removeKeyboard()
-        );
-    }
-
-    return ctx.replyWithHTML(
-        `✨ <b>Assalomu alaykum! Botga xush kelibsiz.</b>\n\n` +
-        `Ro'yxatdan o'tish uchun ism va familiyangizni kiriting:`,
-
-        Markup.removeKeyboard()
-    );
+    return onboarding.handleStart(ctx);
 });
 
 bot.command('admin', (ctx) => {
@@ -1183,26 +1065,41 @@ bot.action(/^ans_(\d+)$/, async (ctx) => {
         await ctx.answerCbQuery('⚠️ Sessiya tugagan.').catch(()=>{});
         return ctx.reply('⚠️ Sessiya tugagan. /start bosing.');
     }
+    if (s.awaitNext) return ctx.answerCbQuery().catch(()=>{});
     if (timers[userId]) clearTimeout(timers[userId]);
     const selIdx = parseInt(ctx.match[1]);
     const currentQ = s.activeList[s.index];
-    const labels = ['A','B','C','D','E','F'];
 
     const normalize = str => (str || '').replace(/^[A-F]\)\s*/i, '').trim();
 
     try {
         const userAnswer = s.currentOptions[selIdx];
-        if (normalize(userAnswer) === normalize(currentQ.a)) {
+        const correct = normalize(userAnswer) === normalize(currentQ.a);
+        // Yodlash tizimi: har bir javob qutini yangilaydi
+        study.record(userId, currentQ._sk || s.currentSubject, currentQ, correct);
+        if (correct) {
             s.score++;
             await ctx.answerCbQuery("✅ To'g'ri!");
-        } else {
-            s.wrongs.push({...currentQ, userAnswer});
-            const ci = s.currentOptions.findIndex(opt => normalize(opt) === normalize(currentQ.a));
-            await ctx.answerCbQuery(`❌ Noto'g'ri!\nTo'g'ri: ${labels[ci]||'?'}) ${normalize(currentQ.a)}`, {show_alert:true});
+            s.index++;
+            return sendQuestion(ctx, false);
         }
-        s.index++;
-        return sendQuestion(ctx, false);
+        s.wrongs.push({...currentQ, userAnswer});
+        await ctx.answerCbQuery("❌ Noto'g'ri!").catch(()=>{});
+        // Xato: to'g'ri javob va "💡 Nega?" ko'rsatiladi, keyingi savol tugma bilan
+        s.awaitNext = true;
+        const fb = study.wrongFeedback(userId, currentQ, userAnswer);
+        if (ctx.callbackQuery.message?.photo) return ctx.editMessageCaption(fb.text.slice(0, 1024), { parse_mode: 'HTML', ...fb.markup }).catch(() => ctx.replyWithHTML(fb.text, fb.markup));
+        return ctx.editMessageText(fb.text, { parse_mode: 'HTML', ...fb.markup }).catch(() => ctx.replyWithHTML(fb.text, fb.markup));
     } catch (err) { console.error('[ans]', err.message); await ctx.answerCbQuery('Xatolik.').catch(()=>{}); }
+});
+
+bot.action('next_q', async (ctx) => {
+    const s = ctx.session;
+    await ctx.answerCbQuery().catch(()=>{});
+    if (!s?.awaitNext || !s.activeList) return;
+    s.awaitNext = false;
+    s.index++;
+    return sendQuestion(ctx, !!ctx.callbackQuery.message?.photo);
 });
 
 bot.action('next_turbo_q', async (ctx) => { if (ctx.session?.isTurbo) { ctx.session.index++; return sendQuestion(ctx, true); } await ctx.answerCbQuery(); });
@@ -1218,6 +1115,7 @@ bot.action('report_q', async (ctx) => {
     const userName = db.users[userId]?.name || ctx.from.first_name || 'Foydalanuvchi';
     const falseCount = db.users[userId]?.falseReportCount || 0;
     adminPanel.recordReport({ userId, userName, subject: s.currentSubject || null, q: qData.q, a: qData.a, options: qData.options });
+    study.reportQuestion(userId, qData._sk || s.currentSubject, qData); // 3 xil shikoyat → savol vaqtincha yashiriladi
     const msg = `⚠️ <b>XATO SAVOL XABARI</b>\n\n👤 Foydalanuvchi: <b>${escapeHTML(userName)}</b>\n🆔 ID: <code>${userId}</code>\n📚 Fan: <b>${escapeHTML(s.currentSubject||"Noma'lum")}</b>\n⚠️ Noto'g'ri shikoyatlar: <b>${falseCount} ta</b>\n\n❓ Savol: ${escapeHTML(qData.q)}\n✅ To'g'ri javob: <b>${escapeHTML(qData.a)}</b>`;
     await ctx.telegram.sendMessage(ADMIN_ID, msg, {
         parse_mode: 'HTML',
@@ -1593,13 +1491,38 @@ bot.action('tour_add_one', async (ctx) => {
 //     }
 // });
 
+// Eski klaviatura tugmalari (oxirgi tanlangan fan bo'yicha)
 bot.hears(["⚡️ Blitz (25)","📝 To'liq test"], async (ctx) => {
+    const key = ctx.session.currentSubject;
+    if (!key || !SUBJECTS[key]) return showSubjectMenu(ctx);
+    return startBuiltinTest(ctx, key, ctx.message.text.includes('25') ? 'blitz' : 'full');
+});
+
+// Istalgan savollar ro'yxati bilan test (ulashilgan testlar, xatolar): reytingga ta'sir qilmaydi
+async function runQuiz(ctx, key, list) {
+    const s = ctx.session;
+    const userId = ctx.from.id;
+    if (isBotPaidMode && !vipUsers.includes(userId) && !isAdmin(userId)) return ctx.reply("⚠️ Bot hozirda pullik rejimda.", Markup.inlineKeyboard([[Markup.button.callback('💎 VIP sotib olish ✨','buy_vip')]]));
+    if (timers[userId]) clearTimeout(timers[userId]);
+    const user = getDb().users[userId];
+    s.userName = (user?.name && isValidName(user.name)) ? user.name : (ctx.from.first_name || 'Talaba');
+    s.isTurbo = false;
+    s.currentSubject = key;
+    s.personalTestId = key.startsWith('ut_') ? key.slice(3) : null;
+    s.activeList = list; s.index = 0; s.score = 0; s.wrongs = [];
+    return sendQuestion(ctx, true);
+}
+
+// Tayyor fan bo'yicha Blitz / to'liq test (bepul foydalanuvchilar uchun kunlik limit bilan)
+async function startBuiltinTest(ctx, key, mode) {
     const s = ctx.session;
     const userId = ctx.from.id;
     s.isTurbo = false;
+    s.currentSubject = key;
+    s.personalTestId = null;
     if (isBotPaidMode && !vipUsers.includes(userId) && !isAdmin(userId)) return ctx.reply("⚠️ Bot hozirda pullik rejimda.", Markup.inlineKeyboard([[Markup.button.callback('💎 VIP sotib olish ✨','buy_vip')]]));
-    if (!s.currentSubject || !SUBJECTS[s.currentSubject]) return showSubjectMenu(ctx);
-    const questions = SUBJECTS[s.currentSubject].questions;
+    const src = study.getSource(key, userId);
+    const questions = src?.questions;
     if (!questions?.length) return ctx.reply("Bu fanda savollar yo'q.");
 
     // ── Kunlik test limiti (VIP va admin uchun cheksiz) ──────────
@@ -1637,23 +1560,20 @@ bot.hears(["⚡️ Blitz (25)","📝 To'liq test"], async (ctx) => {
 
     const user = getDb().users[userId];
     s.userName = (user?.name && isValidName(user.name)) ? user.name : (ctx.from.first_name || 'Talaba');
-    s.activeList = ctx.message.text.includes('25') ? shuffle(questions).slice(0,25) : shuffle(questions);
+    s.activeList = mode === 'blitz' ? shuffle(questions).slice(0,25) : shuffle(questions);
     s.index = 0; s.score = 0; s.wrongs = [];
     return sendQuestion(ctx, true);
-});
+}
 
 bot.hears('📊 Reyting', async (ctx) => ctx.replyWithHTML(getLeaderboard(ctx.from.id)));
+bot.hears('🚀 TURBO YODLASH', (ctx) => study.showSubjects(ctx));
 bot.hears(['👤 Profil','👤 Profilim'], async (ctx) => showProfile(ctx));
 bot.hears(['⬅️ Orqaga (Fanlar)'], (ctx) => showSubjectMenu(ctx));
 bot.hears('⚙️ Sozlamalar', (ctx) => ctx.reply('Sozlamalar:', Markup.keyboard([["📝 Ismni o'zgartirish"],["🎓 Yo'nalishni qayta tanlash"],['⬅️ Orqaga (Fanlar)']]).resize()));
 bot.hears("📝 Ismni o'zgartirish", (ctx) => { const db=getDb(); if(!db.users[ctx.from.id])return; db.users[ctx.from.id].step='edit_name'; saveDb(db); return ctx.reply('Yangi ismingizni kiriting:'); });
 bot.hears("📅 Semestrni o'zgartirish", (ctx) => showSubjectMenu(ctx));
 bot.hears('⬅️ Orqaga (Sozlamalar)', (ctx) => ctx.reply('Sozlamalar:', Markup.keyboard([["📝 Ismni o'zgartirish"],["🎓 Yo'nalishni qayta tanlash"],['⬅️ Orqaga (Fanlar)']]).resize()));
-bot.hears("🎓 Yo'nalishni qayta tanlash", (ctx) => {
-    const db=getDb(); const user=db.users[ctx.from.id]; if(!user)return;
-    user.isRegistered=false;
-    return askUnivOrKurs(ctx, user, db);
-});
+bot.hears("🎓 Yo'nalishni qayta tanlash", (ctx) => onboarding.restartProfile(ctx));
 
 // ─── ADMIN HANDLERLARI ─────────────────────────────────────
 bot.hears('📊 Statistika', async (ctx) => {
@@ -2326,6 +2246,7 @@ const uploadFeature = require('./lib/uploadFeature')(bot, {
     isPaidModeBlocked: (id) => isBotPaidMode && !isVipUser(id) && !isAdmin(id),
     getAiSettings: () => getSettings().ai || {},
     onTestFinished: () => stats.testFinished(),
+    shareButton: (u, testId) => study.shareButton(u, testId),
 });
 
 // ============================================================
@@ -2345,6 +2266,105 @@ const adminPanel = require('./lib/adminPanel')({
     semesterForKurs,
 });
 app.use('/api/panel', adminPanel.router);
+
+// ============================================================
+// API XAVFSIZLIGI
+//  • Admin amallari: admin panel sessiyasi (Authorization: Bearer <token>) talab qilinadi
+//  • Web foydalanuvchi: kirishda X-Web-Token beriladi; o'z akkauntini o'zgartirish uchun shart
+// ============================================================
+const ADMIN_API = ['/api/admin', '/api/reject', '/api/tournament/add-all', '/api/tournament/add-user', '/api/notify-non-vip', '/api/challenge/create'];
+const bearer = (req) => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+const isAdminReq = (req) => !!adminPanel.sessionAdmin(bearer(req));
+app.use(ADMIN_API, (req, res, next) => {
+    if (isAdminReq(req)) return next();
+    res.setHeader('X-Auth-Required', 'admin');
+    return res.status(401).json({ error: 'admin_auth_required' });
+});
+
+const crypto = require('crypto');
+const WEB_SESSIONS_PATH = path.join(DATA_DIR, 'web_sessions.json');
+const WEB_SESSION_DAYS = 60;
+function issueWebToken(username) {
+    const all = readJSON(WEB_SESSIONS_PATH, {});
+    const now = Date.now();
+    for (const [k, v] of Object.entries(all)) if (v.exp < now) delete all[k];
+    const token = crypto.randomBytes(24).toString('hex');
+    all[token] = { u: String(username).toLowerCase(), exp: now + WEB_SESSION_DAYS * 24 * 3600 * 1000 };
+    writeJSON(WEB_SESSIONS_PATH, all);
+    return token;
+}
+function webUserOf(req) {
+    const t = String(req.headers['x-web-token'] || '').trim();
+    if (!t) return null;
+    const s = readJSON(WEB_SESSIONS_PATH, {})[t];
+    return s && s.exp > Date.now() ? s.u : null;
+}
+// So'rovdagi username token egasi bilan bir xil bo'lishi kerak (admin uchun istisno)
+function requireWebUser(req, res, username) {
+    if (isAdminReq(req)) return true;
+    const me = webUserOf(req);
+    if (me && me === String(username || '').toLowerCase().trim()) return true;
+    res.setHeader('X-Auth-Required', 'web');
+    res.status(401).json({ error: 'auth_required' });
+    return false;
+}
+// Parollar: scrypt$<salt>$<hash>. Eski ochiq parollar birinchi kirishda xeshga o'tkaziladi
+function hashPassword(pw) {
+    const salt = crypto.randomBytes(16).toString('hex');
+    return `scrypt$${salt}$${crypto.scryptSync(String(pw), salt, 64).toString('hex')}`;
+}
+function checkPassword(stored, pw) {
+    if (!stored || !pw) return false;
+    if (String(stored).startsWith('scrypt$')) {
+        const [, salt, hash] = stored.split('$');
+        const a = Buffer.from(hash, 'hex');
+        const b = crypto.scryptSync(String(pw), salt, 64);
+        return a.length === b.length && crypto.timingSafeEqual(a, b);
+    }
+    const a = Buffer.from(String(stored)); const b = Buffer.from(String(pw));
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+// Muvaffaqiyatli kirish javobiga token qo'shish (login / register / tg-auth)
+function withWebToken(req, res, next) {
+    const json = res.json.bind(res);
+    res.json = (body) => {
+        const uname = body?.success && (body.user?.username || body.username);
+        if (uname) res.setHeader('X-Web-Token-Set', issueWebToken(uname));
+        return json(body);
+    };
+    next();
+}
+app.use(['/api/web-auth/login', '/api/web-auth/register', '/api/tg-auth'], withWebToken);
+// Telegram WebApp initData imzosini tekshirish (core.telegram.org/bots/webapps — validating data)
+function verifyTgInitData(initData) {
+    try {
+        const params = new URLSearchParams(String(initData || ''));
+        const hash = params.get('hash');
+        if (!hash) return null;
+        params.delete('hash');
+        const dataCheck = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('\n');
+        const secret = crypto.createHmac('sha256', 'WebAppData').update(BOT_TOKEN).digest();
+        const calc = crypto.createHmac('sha256', secret).update(dataCheck).digest('hex');
+        if (calc.length !== hash.length || !crypto.timingSafeEqual(Buffer.from(calc), Buffer.from(hash))) return null;
+        const authDate = parseInt(params.get('auth_date') || '0', 10) * 1000;
+        if (!authDate || Date.now() - authDate > 7 * 24 * 3600 * 1000) return null;
+        return JSON.parse(params.get('user') || 'null');
+    } catch { return null; }
+}
+app.use('/api/tg-auth', (req, res, next) => {
+    const tgUser = verifyTgInitData(req.body?.initData);
+    if (!tgUser?.id || String(tgUser.id) !== String(req.body?.tgId)) return res.status(401).json({ error: 'invalid_telegram_auth' });
+    next();
+});
+// Default (reyting) akkauntlariga kirib bo'lmasin: kodda turgan parol tasodifiy xeshga almashtiriladi
+(function lockDefaultWebAccounts() {
+    const wu = getWebUsers();
+    let ch = false;
+    for (const k of ['mercury', 'cmbk']) {
+        if (wu[k]?.addedByAdmin && wu[k].password && !String(wu[k].password).startsWith('scrypt$')) { wu[k].password = hashPassword(crypto.randomBytes(16).toString('hex')); ch = true; }
+    }
+    if (ch) saveWebUsers(wu);
+})();
 
 bot.on(['text','photo','video','animation','document'], async (ctx, next) => {
     const msgText = ctx.message.text || ctx.message.caption || '';
@@ -2966,6 +2986,10 @@ bot.on(['text','photo','video','animation','document'], async (ctx, next) => {
         }
 
         // FAN TOPISH
+        // Hamma uchun umumiy fanlar (eski klaviaturadagi fan tugmasi) → fan sahifasi
+        const globalHit = (cfg0.globalSubjects || []).find(sub => msgText === `${sub.icon} ${sub.name}`);
+        if (globalHit) return study.showSubject(ctx, globalHit.key, false);
+
         const matchedSub = dirSubs.find(sub =>
             msgText === `${sub.icon} ${sub.name}`
         );
@@ -3360,6 +3384,8 @@ app.post('/api/save-photo', (req, res) => {
     try {
         const { username, photoData, isAdmin: isAdminUser } = req.body;
         if (!photoData) return res.status(400).json({error:'photoData kerak'});
+        if (isAdminUser) { if (!isAdminReq(req)) { res.setHeader('X-Auth-Required', 'admin'); return res.status(401).json({ error: 'admin_auth_required' }); } }
+        else if (!requireWebUser(req, res, username)) return;
         // Profil rasm hajm cheki: max 3MB
         if (photoData.length > 4 * 1024 * 1024) {
             return res.status(413).json({error:'Rasm hajmi juda katta (max 3MB)'});
@@ -3474,7 +3500,7 @@ app.post('/api/web-auth/register', (req, res) => {
         const db = getDb();
         if (webUsers[u]) return res.status(409).json({error:'exists'});
         if (Object.values(db.users||{}).find(usr => (usr.username||'').replace('@','').toLowerCase()===u)) return res.status(409).json({error:'exists'});
-        webUsers[u] = { username:u, name:name.trim(), password, photo:null, createdAt:Date.now() };
+        webUsers[u] = { username:u, name:name.trim(), password: hashPassword(password), photo:null, createdAt:Date.now() };
         saveWebUsers(webUsers);
         res.json({ success:true, user:{username:u, name:name.trim()} });
     } catch (err) { console.error('[web-register]', err.message); res.status(500).json({error:'server_error'}); }
@@ -3486,7 +3512,8 @@ app.post('/api/web-auth/login', (req, res) => {
         const u = username.toLowerCase().trim();
         const webUsers = getWebUsers();
         if (webUsers[u]) {
-            if (webUsers[u].password !== password) return res.status(401).json({error:'wrong_password'});
+            if (!checkPassword(webUsers[u].password, password)) return res.status(401).json({error:'wrong_password'});
+            if (!String(webUsers[u].password).startsWith('scrypt$')) { webUsers[u].password = hashPassword(password); saveWebUsers(webUsers); }
             return res.json({ success:true, user:{username:u, name:webUsers[u].name, photo:webUsers[u].photo||null, createdAt:webUsers[u].createdAt} });
         }
         return res.status(404).json({error:'notfound'});
@@ -3555,6 +3582,8 @@ app.get('/api/web-auth/me', (req, res) => {
     } catch (err) { res.status(500).json({error:'server_error'}); }
 });
 app.post('/api/web-auth/reset-password', (req, res) => {
+    // Eski usul (faqat username bilan parol almashtirish) o'chirildi — Telegram orqali tasdiqlash: /api/reset-request
+    return res.status(410).json({ error: 'use_reset_request' });
     try {
         const { username, newPassword } = req.body;
         if (!username||!newPassword) return res.status(400).json({error:'missing_fields'});
@@ -3571,6 +3600,7 @@ app.post('/api/web-auth/update', (req, res) => {
     try {
         const { username, newUsername, name, newPassword } = req.body;
         if (!username) return res.status(400).json({error:'missing'});
+        if (!requireWebUser(req, res, username)) return;
         const u = username.toLowerCase().trim();
         const webUsers = getWebUsers();
         if (!webUsers[u]) return res.status(404).json({error:'notfound'});
@@ -3579,13 +3609,13 @@ app.post('/api/web-auth/update', (req, res) => {
             if (webUsers[nu]) return res.status(409).json({error:'username_taken'});
             webUsers[nu] = {...webUsers[u], username:nu};
             if (name) webUsers[nu].name = name;
-            if (newPassword && newPassword.length >= 6) webUsers[nu].password = newPassword;
+            if (newPassword && newPassword.length >= 6) webUsers[nu].password = hashPassword(newPassword);
             webUsers[nu].updatedAt = Date.now();
             delete webUsers[u]; saveWebUsers(webUsers);
             return res.json({ success:true, newUsername:nu });
         }
         if (name) webUsers[u].name = name;
-        if (newPassword && newPassword.length >= 6) webUsers[u].password = newPassword;
+        if (newPassword && newPassword.length >= 6) webUsers[u].password = hashPassword(newPassword);
         webUsers[u].updatedAt = Date.now(); saveWebUsers(webUsers);
         res.json({ success:true });
     } catch (err) { res.status(500).json({error:'server_error'}); }
@@ -4163,10 +4193,15 @@ app.post('/api/reject', async (req, res) => {
 // ─── Web score ─────────────────────────────────────────────────────
 app.post('/api/web-score', (req, res) => {
     try {
-        const { name, username, score, totalQ, wrongCount, subjectKey } = req.body;
+        const { name: nameRaw, username, totalQ, wrongCount: wrongRaw, subjectKey } = req.body;
+        if (!requireWebUser(req, res, username)) return;
+        const tq = Math.max(0, Math.min(200, parseInt(totalQ) || 0));
+        const wrongCount = Math.max(0, Math.min(tq, parseInt(wrongRaw) || 0));
+        const score = Math.max(0, Math.min(tq, parseFloat(req.body.score) || 0));
         // Web-only akkaunt (Mercury) uchun web_users ga yozish
         const wu2 = getWebUsers();
         const uKey2 = (username||'').toLowerCase().trim();
+        const name = wu2[uKey2]?.name || nameRaw; // faqat o'z ismi bilan
         if(uKey2 && wu2[uKey2]) {
             wu2[uKey2].score        = (parseFloat(wu2[uKey2].score)||0) + (parseFloat(score)||0);
             wu2[uKey2].totalTests   = (parseInt(wu2[uKey2].totalTests)||0) + 1;
@@ -4181,13 +4216,11 @@ app.post('/api/web-score', (req, res) => {
             }
             saveWebUsers(wu2);
         }
-        if (!name||score===undefined) return res.status(400).json({error:'name va score kerak'});
+        if (!name) return res.status(400).json({error:'name va score kerak'});
         const db = getDb();
-        // Telegram user topish
-        let realUserId = null;
-        for (const [id,u] of Object.entries(db.users||{})) {
-            if ((u.name||'').toLowerCase().trim() === (name||'').toLowerCase().trim()) { realUserId=id; break; }
-        }
+        // Telegram user: faqat shu web akkauntga bog'langan tgId (ism bo'yicha emas — boshqaning balliga yozib bo'lmasin)
+        const linkedTg = wu2[uKey2]?.tgId;
+        let realUserId = linkedTg && db.users[linkedTg] ? linkedTg : null;
         if (realUserId) {
             const u = db.users[realUserId];
             u.score        = (u.score        ||0) + score;
@@ -4399,6 +4432,7 @@ app.post('/api/nickname/set',(req,res)=>{
     try{
         const {username,nickname}=req.body;
         if(!username||!nickname) return res.status(400).json({error:'missing'});
+        if(!requireWebUser(req,res,username)) return;
         const nick=nickname.toLowerCase().trim().replace(/^@/,'');
         if(!/^[a-z0-9_.]{3,30}$/.test(nick)) return res.status(400).json({error:'invalid'});
         const wu=getWebUsers();
@@ -4570,6 +4604,7 @@ app.post('/api/web-auth/link-tg',(req,res)=>{
     try{
         const {username,tgId,tgUsername}=req.body;
         if(!username) return res.status(400).json({error:'missing'});
+        if(!requireWebUser(req,res,username)) return;
         const u=username.toLowerCase().trim();
         const wu=getWebUsers();
         if(!wu[u]) return res.status(404).json({error:'notfound'});
@@ -4707,7 +4742,7 @@ bot.action(/^reset_ok_(.+)$/,async(ctx)=>{
     if(!data){return ctx.answerCbQuery("Sorov topilmadi yoki eskirgan");}
     if(Date.now()>data.expiresAt){resetTokens.delete(token);return ctx.answerCbQuery("Sorov vaqti tugagan");}
     const wu=getWebUsers();
-    if(wu[data.username]){wu[data.username].password=data.newPassword;wu[data.username].updatedAt=Date.now();saveWebUsers(wu);}
+    if(wu[data.username]){wu[data.username].password=hashPassword(data.newPassword);wu[data.username].updatedAt=Date.now();saveWebUsers(wu);}
     resetTokens.set(token,{...data,status:'approved'});
     setTimeout(()=>resetTokens.delete(token),30000);
     await ctx.editMessageText(`Parol muvaffaqiyatli ozgartirildi!\n\nAkkaunt: @${data.nickname}\nEndi yangi parol bilan kiring.`).catch(()=>{});

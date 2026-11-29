@@ -15,6 +15,37 @@ Talabalar uchun Telegram test boti + web ilova + admin panel.
 | `admin/` | Admin panel (React + Vite), hozircha prototip |
 | `mobile/` | Expo mobil ilova |
 
+## Talaba uchun oqim (/start)
+
+1. Salomlashuv va til: o'zbek (lotin), o'zbek (kirill — barcha xabarlar avtomatik o'giriladi), rus.
+2. Universitet: nomidan 2–3 harf yozib qidirish, viloyat bo'yicha tanlash yoki "Ro'yxatda yo'q" (admin tasdiqlaydi).
+3. Yo'nalish: qidiruv yoki yozib qo'shish. 4. Kurs (semestr sanadan avtomatik). 5. Ism: Telegram'dagi ism → tasdiqlash.
+6. Kanal obunasi birinchi test/takrorlashdan keyin so'raladi.
+
+Asosiy menyu: 📚 Fanlarim · 🧠 Bugungi takrorlash · 📤 Test yuklash · ❌ Xatolarim · 📊 Reyting · 👤 Profil · ⚙️ Sozlamalar.
+
+## Yodlash tizimi (`lib/study.js`)
+
+- Leitner qutilari (1 → 1 kun → 3 → 7 → 16 kun); 3-qutiga yetgan savol "yodlangan".
+- 🃏 Kartochka: savol → javobni ko'rsat → Bildim / Bilmadim. Testdagi har javob ham qutini yangilaydi.
+- Progress, 📅 imtihon sanasi → kunlik reja, ⏰ kunlik eslatma (standart 20:00), 🔥 ketma-ket kunlar.
+- 🎓 Imtihon simulyatsiyasi (25/50 savol, umumiy vaqt, 5 balli baho). Bepul: kuniga 1 ta, VIP: cheksiz.
+- Testda xato javobdan keyin to'g'ri javob va "💡 Nega bu javob to'g'ri?" chiqadi.
+- 🌍 Yuklangan testni universitet bilan ulashish; takror savollar birlashtiriladi; 3 xil foydalanuvchi shikoyat qilsa savol yashiriladi (admin qaytara oladi). Birinchi ulashgan: +100 ball va 7 kun VIP.
+- 👥 Guruh havolasi `t.me/<bot>?start=grp_<kod>`: universitet, yo'nalish, kurs avtomatik; guruh reytingi.
+- Reyting: O'zbekiston / universitetim / guruhim.
+
+Tayyor fanlar ro'yxati: `bot_config.json → globalSubjects` (hozircha faqat Kompyuter tarmoqlari).
+Universitetlar ro'yxati: `lib/universities.js` + admin tasdiqlagan `customUniversities`.
+
+## Xavfsizlik
+
+- `/api/admin/*`, `/api/reject`, `/api/tournament/add-*`, `/api/notify-non-vip`: admin panel sessiyasi (`Authorization: Bearer`) kerak.
+  Web ilovada admin kirishi — admin panel login/paroli (botda `/parol login YangiParol`).
+- Web akkauntlar: parollar scrypt bilan xeshlanadi, kirishda `X-Web-Token` beriladi; o'z akkauntini o'zgartirish, ball yozish uchun shart.
+- `/api/tg-auth` Telegram WebApp `initData` imzosini tekshiradi.
+- JSON fayllar atomar yoziladi; buzilgan fayl `<fayl>.corrupt-<vaqt>` ga nusxalanadi.
+
 ## Test yuklash qanday ishlaydi
 
 1. Talaba **📤 Test yuklash** ni bosadi va fayl yuboradi.

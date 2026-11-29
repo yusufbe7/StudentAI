@@ -28,3 +28,14 @@ audit_log.json
 broadcasts.json
 admin_sessions.json
 admin_credentials.json
+
+# Yodlash tizimi va web sessiyalar (DATA_DIR da saqlanadi)
+study/
+shared_pools.json
+hidden_questions.json
+reminders.json
+study_groups.json
+web_sessions.json
+web_users.json
+*.corrupt-*
+*.tmp
