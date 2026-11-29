@@ -993,7 +993,21 @@ const study = require('./lib/study')(bot, {
     isPremium: (id) => isAdmin(Number(id)) || payments.isPremium(id), premiumUntil: (id) => payments.premiumUntil(id),
     freeCount: () => payments.settings().freeQuestions, library, bank, readJSON, writeJSON, onboarding,
     getLeaderboard, runQuiz, getHandleExplanation: () => uploadFeature.handleExplanation, extraMenuRows,
+    onVerifiedCorrect: (uid, q) => leaderboard.award(uid, q._id || bank.hashOf(q.q, q.options)),
+    webAppUrl: (p) => { const base = publicUrl(); return base.startsWith('https://') ? base + p : null; },
 });
+
+// 🏆 Reyting WebApp (public/leaderboard) va uning API'si: /api/leaderboard (Telegram initData bilan)
+function publicUrl() {
+    const raw = process.env.PUBLIC_URL || process.env.WEBHOOK_URL || process.env.RENDER_EXTERNAL_URL
+        || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : '') || process.env.RAILWAY_STATIC_URL || '';
+    return raw ? (raw.startsWith('http') ? raw : `https://${raw}`).replace(/\/$/, '') : '';
+}
+const leaderboard = require('./lib/leaderboard').createLeaderboard({
+    DATA_DIR, BOT_TOKEN, getDb, saveDb, readJSON, writeJSON, onboarding, getStudy: () => study,
+    isPremium: (id) => payments.isPremium(id),
+});
+app.use('/api/leaderboard', leaderboard.router);
 bot.hears(i18n.t('uz', 'btn_premium'), (ctx) => payments.showPremium(ctx));
 
 // Tayyor fan (Kompyuter tarmoqlari) kutubxonadagi test sifatida — har bir talaba kabinetida, yuklash hisoblanmaydi
@@ -1119,6 +1133,7 @@ bot.action(/^ans_(\d+)$/, async (ctx) => {
         // Yodlash tizimi: har bir javob qutini yangilaydi
         study.record(userId, currentQ._sk || s.currentSubject, currentQ, correct);
         if (correct) {
+            leaderboard.award(userId, currentQ._id || bank.hashOf(currentQ.q, currentQ.options));
             s.score++;
             await ctx.answerCbQuery("✅ To'g'ri!");
             s.index++;
@@ -5620,7 +5635,7 @@ async function startBot() {
 
 startBot().catch(err => console.error('❌ startBot xatolik:', err.message));
 // Avtomatik testlar uchun (faqat NODE_ENV=test)
-if (process.env.NODE_ENV === 'test') global.__studentai = { payments, library, bank, uploadFeature };
+if (process.env.NODE_ENV === 'test') global.__studentai = { payments, library, bank, uploadFeature, leaderboard };
 // 💳 Userbot: karta xabarlaridan to'lovni avtomatik tasdiqlash (env bo'lmasa o'chiq)
 require('./lib/userbot').startUserbot({ onBankMessage: (text, id) => payments.handleBankMessage(text, id) })
     .catch((err) => console.error('❌ [userbot]', err.message));

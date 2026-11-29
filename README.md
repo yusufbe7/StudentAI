@@ -55,6 +55,15 @@ Narxlar, karta, bepul limitlar — admin panel → **Premium va to'lovlar → So
 - Fon vazifasi (5 daqiqa): muddati o'tganlar `expired`, premium tugashiga 1 kun qolganda eslatma.
 - Admin: `/premium USER_ID KUNLAR`, `/ulash UNMATCHED_ID USER_ID week|month`.
 
+## 🏆 Reyting WebApp (`webapp/` → `public/leaderboard/`, `lib/leaderboard.js`)
+
+- React + Vite + TypeScript + Tailwind. Botda 📊 Statistika → **🏆 Reytingni ochish** (server manzili https bo'lishi kerak: `PUBLIC_URL` yoki `RENDER_EXTERNAL_URL`).
+- Kunlik / haftalik / oylik (Asia/Tashkent), 🎓 Universitetim / 🌍 Hammasi, shohsupa, 30 talik cheksiz scroll, qidiruv, profil oynasi, "Mening o'rnim" paneli.
+- Ball: to'g'ri javob +10, bitta savol uchun kuniga bir marta, kuniga ko'pi bilan 2000. Faqat serverda tekshirilgan javoblar (test va imtihon simulyatsiyasi); kartochkadagi "Bildim" hisoblanmaydi.
+- API: `GET /api/leaderboard`, `/api/leaderboard/me`, `/api/leaderboard/user/:id` — `Authorization: tma <initData>`, imzo bot tokeni bilan tekshiriladi, `auth_date` ≤ 24 soat, foydalanuvchi ID faqat initData'dan. Natijalar 60 soniya keshlanadi.
+- Profil → 🙈 Reytingda ko'rinmaslik: ro'yxatda "Anonim talaba".
+- O'zgartirgandan keyin: `cd webapp && npm install && npm run build` (natija `public/leaderboard/` ga yoziladi va git'ga qo'shiladi).
+
 Ma'lumotlar tuzilmasi: `docs/schema.sql` (hozir JSON fayllarda, Neon'ga zaxiralanadi).
 
 ## Xavfsizlik
