@@ -1,39 +1,20 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import type { Me, Period, Profile, Row, Scope } from '../api';
 import { api, compact } from '../api';
 import { Avatar } from './Avatar';
-import { BackIcon, BadgeIcon, Badges, CloseIcon, Diamond, MaskIcon, SearchIcon, UnivTag } from './Icons';
+import { Diamond, MaskIcon } from './Icons';
 import { UI } from '../assets';
 
-const round = 'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#5B21B6]/70 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.18),0_4px_12px_rgba(40,10,90,.35)] ring-1 ring-white/10 active:scale-95 transition';
-
-export function Header({ onBack, searchOpen, onToggleSearch, query, onQuery }: {
-  onBack: () => void; searchOpen: boolean; onToggleSearch: () => void; query: string; onQuery: (q: string) => void;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (searchOpen) input.current?.focus(); }, [searchOpen]);
+// Sarlavha: faqat "Reyting" (toj va dafna barglari bilan). Orqaga — Telegram'ning o'z tugmasi
+export function Header() {
   return (
-    <header className="flex items-center gap-3 px-4 pt-7">
-      <button className={round} onClick={onBack} aria-label="Orqaga"><BackIcon /></button>
-      {searchOpen ? (
-        <input
-          ref={input}
-          value={query}
-          onChange={(e) => onQuery(e.target.value)}
-          placeholder="Ism bo'yicha qidirish..."
-          className="h-10 min-w-0 flex-1 rounded-full bg-white/15 px-4 text-[15px] text-white placeholder-white/60 outline-none ring-1 ring-white/20 focus:ring-white/50"
-        />
-      ) : (
-        <div className="flex flex-1 items-center justify-center gap-1.5">
-          <img src={UI.laurelL} alt="" className="h-9 w-auto" />
-          <div className="relative">
-            <img src={UI.crown} alt="" className="absolute -top-[18px] left-1/2 h-[18px] w-auto -translate-x-1/2" />
-            <h1 className="text-[22px] font-bold tracking-wide">Reyting</h1>
-          </div>
-          <img src={UI.laurelR} alt="" className="h-9 w-auto" />
-        </div>
-      )}
-      <button className={round} onClick={onToggleSearch} aria-label="Qidirish">{searchOpen ? <CloseIcon /> : <SearchIcon />}</button>
+    <header className="flex items-center justify-center gap-1.5 px-4 pt-7">
+      <img src={UI.laurelL} alt="" className="h-9 w-auto" />
+      <div className="relative">
+        <img src={UI.crown} alt="" className="absolute -top-[18px] left-1/2 h-[18px] w-auto -translate-x-1/2" />
+        <h1 className="text-[22px] font-bold tracking-wide">Reyting</h1>
+      </div>
+      <img src={UI.laurelR} alt="" className="h-9 w-auto" />
     </header>
   );
 }
@@ -72,11 +53,7 @@ export function ListRow({ row, onOpen }: { row: Row; onOpen: (r: Row) => void })
       <span className="w-7 shrink-0 text-[15px] font-semibold text-white/60">{String(row.rank).padStart(2, '0')}</span>
       <Avatar name={row.name} url={row.avatar_url} size={48} className="shrink-0 ring-2 ring-white/80" />
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <span className="truncate text-[15px] font-bold">{row.name}</span>
-          <UnivTag short={row.university_short} />
-        </div>
-        <div className="mt-0.5 h-[18px]"><Badges badges={row.badges} /></div>
+        <span className="block truncate text-[15px] font-bold">{row.name}</span>
       </div>
       <span className="flex shrink-0 items-center gap-1 text-[15px] font-semibold"><Diamond size={15} />{compact(row.points)}</span>
     </button>
@@ -101,7 +78,7 @@ export function ListSkeleton({ n = 6 }: { n?: number }) {
 // Doim ko'rinadigan "Mening o'rnim" paneli
 export function MePanel({ me, onOpen }: { me: Me | null; onOpen: () => void }) {
   if (!me) return null;
-  const hint = me.rank === null
+  const hint = me.rank === null || me.points === 0
     ? <>Birinchi to'g'ri javob bilan reytingga kirishingiz mumkin. <img src={UI.rocket} alt="" className="inline h-3.5 w-auto align-[-2px]" /></>
     : me.points_to_next_rank > 0 ? `Keyingi o'ringacha ${compact(me.points_to_next_rank)} ball qoldi 🔥` : 'Siz birinchisiz! Shu o\'rinni saqlang 👑';
   return (
@@ -133,37 +110,19 @@ export function ProfileSheet({ userId, fallback, onClose }: { userId: number | n
     if (userId !== null) api.profile(userId).then(setP).catch(() => setErr(true));
   }, [userId]);
   const name = p?.name || fallback?.name || '';
-  const stat = (label: string, value: string, icon?: ReactNode) => (
-    <div className="rounded-2xl bg-white/10 px-3 py-2.5 text-center">
-      <div className="flex items-center justify-center gap-1 text-[17px] font-bold">{icon}{value}</div>
-      <div className="text-[11px] text-white/70">{label}</div>
-    </div>
-  );
   return (
     <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/45 animate-fade" onClick={onClose}>
       <div className="w-full max-w-[430px] rounded-t-[28px] bg-gradient-to-b from-violet-600 to-violet-900 px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-3 shadow-2xl animate-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-white/30" />
-        <div className="flex items-center gap-4">
-          <Avatar name={name || '?'} url={p?.avatar_url || fallback?.avatar_url || null} size={64} className="ring-2 ring-white/80" />
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5"><span className="truncate text-[19px] font-bold">{name}</span>{(p?.university_short || fallback?.university_short) && <UnivTag short={p?.university_short || fallback?.university_short || ''} />}</div>
-            <div className="truncate text-[13px] text-white/75">{p?.university || (err ? '' : '…')}</div>
-          </div>
-        </div>
-        {err ? <p className="mt-5 text-center text-sm text-white/70">Profil ma'lumotlari yopiq.</p> : (
-          <>
-            <div className="mt-5 grid grid-cols-3 gap-2">
-              {stat('Umumiy ball', p ? compact(p.total_points) : '…', <Diamond size={15} />)}
-              {stat('Yodlagan savol', p ? compact(p.learned) : '…')}
-              {stat('Ketma-ket', p ? `${p.streak} kun` : '…')}
+        <div className="flex flex-col items-center text-center">
+          <Avatar name={name || '?'} url={p?.avatar_url || fallback?.avatar_url || null} size={96} className="ring-4 ring-white/80" />
+          <div className="mt-3 max-w-full truncate text-[21px] font-bold">{name}</div>
+          {!err && (
+            <div className="mt-2 flex items-center gap-1.5 text-[18px] font-semibold">
+              <Diamond size={20} />{p ? compact(p.total_points) : '…'}
             </div>
-            {!!p?.badges.length && (
-              <div className="mt-4 space-y-1.5">
-                {p.badges.map((b) => <div key={b.key} className="flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2 text-[14px]"><BadgeIcon badge={b} size={24} />{b.label}</div>)}
-              </div>
-            )}
-          </>
-        )}
+          )}
+        </div>
         <button onClick={onClose} className="mt-5 w-full rounded-full bg-white py-3 text-[15px] font-bold text-violet-800 active:scale-[.98] transition">Yopish</button>
       </div>
     </div>

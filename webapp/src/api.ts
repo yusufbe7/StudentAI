@@ -35,8 +35,8 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  page: (period: Period, scope: Scope, offset: number, q = '') =>
-    call<Page>(`/api/leaderboard?${new URLSearchParams({ period, scope, offset: String(offset), limit: '30', ...(q ? { q } : {}) })}`),
+  page: (period: Period, scope: Scope, offset: number) =>
+    call<Page>(`/api/leaderboard?${new URLSearchParams({ period, scope, offset: String(offset), limit: '30' })}`),
   me: (period: Period, scope: Scope) => call<Me>(`/api/leaderboard/me?${new URLSearchParams({ period, scope })}`),
   profile: (id: number) => call<Profile>(`/api/leaderboard/user/${id}`),
 };

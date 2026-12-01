@@ -302,6 +302,8 @@ const io = new Server(server, {
     cors: { origin: '*', methods: ['GET','POST'] },
     transports: ['websocket','polling'],
 });
+// Bosh sahifa → Reyting WebApp'i (eski web ilova endi /app manzilida)
+app.get('/', (req, res) => res.redirect(302, '/leaderboard/'));
 app.use(express.static(path.join(__dirname, 'public')));
 // Savol rasmlarini web/mobil ilova uchun ochish (/images/<fayl>.png)
 app.use('/images', express.static(path.join(__dirname, 'images')));
@@ -1140,12 +1142,12 @@ bot.action(/^ans_(\d+)$/, async (ctx) => {
             return sendQuestion(ctx, false);
         }
         s.wrongs.push({...currentQ, userAnswer});
-        await ctx.answerCbQuery("❌ Noto'g'ri!").catch(()=>{});
-        // Xato: to'g'ri javob va "💡 Nega?" ko'rsatiladi, keyingi savol tugma bilan
-        s.awaitNext = true;
-        const fb = study.wrongFeedback(userId, currentQ, userAnswer);
-        if (ctx.callbackQuery.message?.photo) return ctx.editMessageCaption(fb.text.slice(0, 1024), { parse_mode: 'HTML', ...fb.markup }).catch(() => ctx.replyWithHTML(fb.text, fb.markup));
-        return ctx.editMessageText(fb.text, { parse_mode: 'HTML', ...fb.markup }).catch(() => ctx.replyWithHTML(fb.text, fb.markup));
+        // Xato: ekranda ogohlantirish oynasi (to'g'ri javob bilan), keyin darhol keyingi savol
+        const labels = ['A','B','C','D','E','F'];
+        const ci = s.currentOptions.findIndex(opt => normalize(opt) === normalize(currentQ.a));
+        await ctx.answerCbQuery(`❌ Noto'g'ri!\nTo'g'ri: ${labels[ci] || '?'}) ${normalize(currentQ.a)}`.slice(0, 200), { show_alert: true }).catch(()=>{});
+        s.index++;
+        return sendQuestion(ctx, false);
     } catch (err) { console.error('[ans]', err.message); await ctx.answerCbQuery('Xatolik.').catch(()=>{}); }
 });
 
@@ -2307,7 +2309,16 @@ const uploadFeature = require('./lib/uploadFeature')(bot, {
     getAiSettings: () => getSettings().ai || {},
     onTestFinished: () => stats.testFinished(),
     library, bank, payments, showTests: (ctx) => study.showSubjects(ctx),
+    adminContactUrl: () => adminContactUrl,
+    notifyAdmin: (html) => bot.telegram.sendMessage(ADMIN_ID, html, { parse_mode: 'HTML' }).catch(() => {}),
 });
+// "Adminga murojaat" havolasi: ADMIN_CONTACT (masalan https://t.me/username) yoki adminning Telegram username'i
+let adminContactUrl = (process.env.ADMIN_CONTACT || '').trim() || null;
+if (!adminContactUrl) {
+    bot.telegram.getChat(ADMIN_ID)
+        .then((c) => { adminContactUrl = c?.username ? `https://t.me/${c.username}` : `tg://user?id=${ADMIN_ID}`; })
+        .catch(() => { adminContactUrl = `tg://user?id=${ADMIN_ID}`; });
+}
 ensureBuiltinTest();
 // Eski shaxsiy testlar (user_tests/) → kutubxona (maxfiy test, egasi kabinetida); hamma talabaga tayyor fan
 (function migrateLibrary() {
@@ -4435,7 +4446,7 @@ app.get('/icon-512.png', (req, res) => {
     else res.status(404).send('Not found');
 });
 
-app.get('/', (req, res) => {
+app.get('/app', (req, res) => {
     const filePath = path.join(__dirname,'public','index.html');
     fs.readFile(filePath, (err, data) => {
         if (err) return res.status(404).send('HTML fayl topilmadi.');
@@ -5634,6 +5645,14 @@ async function startBot() {
 }
 
 startBot().catch(err => console.error('❌ startBot xatolik:', err.message));
+// Botning "Menu" tugmasi (yozish maydoni yonida) Reyting WebApp'ini ochadi
+(function setMenuButton() {
+    const base = publicUrl();
+    if (!base.startsWith('https://')) return;
+    bot.telegram.setChatMenuButton({ menuButton: { type: 'web_app', text: '🏆 Reyting', web_app: { url: `${base}/leaderboard/` } } })
+        .then(() => console.log('✅ Menu tugmasi: 🏆 Reyting WebApp'))
+        .catch((e) => console.error('[menu button]', e.message));
+})();
 // Avtomatik testlar uchun (faqat NODE_ENV=test)
 if (process.env.NODE_ENV === 'test') global.__studentai = { payments, library, bank, uploadFeature, leaderboard };
 // 💳 Userbot: karta xabarlaridan to'lovni avtomatik tasdiqlash (env bo'lmasa o'chiq)

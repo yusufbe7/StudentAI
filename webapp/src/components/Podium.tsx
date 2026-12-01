@@ -4,7 +4,7 @@ import { compact } from '../api';
 import { PODIUM, type Place } from '../assets';
 import { Avatar } from './Avatar';
 import { Frame } from './Frame';
-import { Badges, Diamond, UnivTag } from './Icons';
+import { Diamond } from './Icons';
 
 function Winner({ row, place, onOpen }: { row?: Row; place: Place; onOpen: (r: Row) => void }) {
   const avatar = place === 1 ? 96 : 72;
@@ -18,11 +18,9 @@ function Winner({ row, place, onOpen }: { row?: Row; place: Place; onOpen: (r: R
       <Frame place={place} avatar={avatar}>
         {row ? <Avatar name={row.name} url={row.avatar_url} size={avatar * 1.06} /> : <div className="h-full w-full bg-white/10" />}
       </Frame>
-      <div className="-mt-0.5 flex max-w-[118px] items-center gap-1">
-        <span className={`truncate text-[14px] font-semibold drop-shadow ${row?.is_me ? 'text-amber-200' : 'text-white'}`}>{row ? row.name.split(/\s+/)[0] : '—'}</span>
-        {row && <UnivTag short={row.university_short} />}
+      <div className="-mt-0.5 max-w-[118px]">
+        <span className={`block truncate text-[14px] font-semibold drop-shadow ${row?.is_me ? 'text-amber-200' : 'text-white'}`}>{row ? row.name.split(/\s+/)[0] : '—'}</span>
       </div>
-      <div className="mt-0.5 h-[20px]">{row && <Badges badges={row.badges} size={20} />}</div>
       <div className="mb-1.5 mt-0.5 flex items-center gap-1 text-[13px] font-semibold drop-shadow">
         <Diamond size={14} /> {row ? compact(row.points) : '0'}
       </div>
