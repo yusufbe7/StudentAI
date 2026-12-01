@@ -684,7 +684,7 @@ function adminMainKeyboard(db) {
     ]).resize();
 }
 
-// Asosiy menyu (lib/study.js): Fanlarim, Bugungi takrorlash, Test yuklash, Xatolarim, Reyting, Profil
+// Asosiy menyu (lib/study.js): Test yuklash, Mening testlarim, Statistika, Profil, Premium
 function showSubjectMenu(ctx) {
     try {
         const user = getDb().users[ctx.from.id];
@@ -990,6 +990,10 @@ const payments = require('./lib/payments')(bot, {
     DATA_DIR, getDb, saveDb, getSettings, saveSettings, readJSON, writeJSON, ADMIN_ID, esc: escapeHTML, library,
     giveVip: (id, days, opts) => adminPanel.giveVip(id, days, opts), getVipUsers: () => vipUsers,
 });
+// 💳 Userbot (CardXabar): admin /userbot → QR → avto-tasdiq. Buyruq/parol handlerlari erta ro'yxatdan o'tadi
+const userbot = require('./lib/userbot').createUserbot({
+    bot, ADMIN_ID, DATA_DIR, esc: escapeHTML, onBankMessage: (text, id) => payments.handleBankMessage(text, id),
+});
 const study = require('./lib/study')(bot, {
     DATA_DIR, getDb, saveDb, esc: escapeHTML, ADMIN_ID, isAdmin,
     isPremium: (id) => isAdmin(Number(id)) || payments.isPremium(id), premiumUntil: (id) => payments.premiumUntil(id),
@@ -1062,7 +1066,6 @@ async function rewardFirstUniversityTest(ctx, uid, t) {
 async function onUserRegistered(ctx, cu) {
     const userId = ctx.from.id;
     stats.newUser();
-    study.setReminder(userId, '20:00');
     linkBuiltin(userId);
     // Universitetida testlar kam bo'lsa — birinchi bo'lib yuklashga taklif (bepul Premium)
     const days = payments.settings().firstUploadPremiumDays;
@@ -1159,7 +1162,7 @@ bot.action(/^ans_(\d+)$/, async (ctx) => {
     try {
         const userAnswer = s.currentOptions[selIdx];
         const correct = normalize(userAnswer) === normalize(currentQ.a);
-        // Yodlash tizimi: har bir javob qutini yangilaydi
+        // Progress: har bir javob qayd etiladi (Mening testlarim → %)
         study.record(userId, currentQ._sk || s.currentSubject, currentQ, correct);
         if (correct) {
             leaderboard.award(userId, currentQ._id || bank.hashOf(currentQ.q, currentQ.options));
@@ -2387,7 +2390,7 @@ const adminPanel = require('./lib/adminPanel')({
     getWebUsers, saveWebUsers, getWebScores, saveWebScores,
     prepareTournamentQuestions, finalizeTournament,
     clearTourDeadline: () => { if (tourDeadlineTimer) { clearTimeout(tourDeadlineTimer); tourDeadlineTimer = null; } },
-    userTests: uploadFeature.store, stats, readJSON, writeJSON, payments, onboarding, library, leaderboard,
+    userTests: uploadFeature.store, stats, readJSON, writeJSON, payments, onboarding, library, leaderboard, userbot,
     LIMITS: uploadFeature.LIMITS, LIMIT_KEYS: uploadFeature.LIMIT_KEYS,
     semesterForKurs,
 });
@@ -5691,9 +5694,8 @@ startBot().catch(err => console.error('❌ startBot xatolik:', err.message));
 })();
 // Avtomatik testlar uchun (faqat NODE_ENV=test)
 if (process.env.NODE_ENV === 'test') global.__studentai = { payments, library, bank, uploadFeature, leaderboard };
-// 💳 Userbot: karta xabarlaridan to'lovni avtomatik tasdiqlash (env bo'lmasa o'chiq)
-require('./lib/userbot').startUserbot({ onBankMessage: (text, id) => payments.handleBankMessage(text, id) })
-    .catch((err) => console.error('❌ [userbot]', err.message));
+// 💳 Userbot: saqlangan sessiya bo'lsa CardXabar xabarlarini tinglashni boshlaydi
+userbot.start().catch((err) => console.error('❌ [userbot]', err.message));
 // To'xtashda: botni to'xtatish va (bo'lsa) ma'lumotlarni Postgres'ga oxirgi marta yozish
 async function shutdown(sig) {
     try { bot.stop(sig); } catch {}

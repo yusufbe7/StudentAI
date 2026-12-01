@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, X, ImageOff, ZoomIn, Link2, Trash2, Gift, Save, Wallet, Users, TrendingUp, Star } from 'lucide-react';
+import { Check, X, ImageOff, ZoomIn, Link2, Trash2, Gift, Save, Wallet, Users, TrendingUp, Star, Bot, QrCode, RefreshCw, Power } from 'lucide-react';
 import { Card, CardHeader, PageHeader, Badge, Avatar, Tabs, Modal, Loading, ErrorBox, Empty, StatCard, som, ago, date } from '../components/ui.jsx';
 import { useAction } from '../components/Layout.jsx';
 import { api, apiBlobUrl, useApi } from '../data/api.js';
@@ -155,6 +155,45 @@ function ScreenshotsTab() {
   );
 }
 
+// 💳 Userbot (CardXabar): avto-to'lov holati
+function UserbotCard() {
+  const act = useAction();
+  const { data, reload } = useApi('/premium/userbot', { refreshMs: 15000 });
+  if (!data) return null;
+  const on = data.state === 'connected';
+  const tone = on ? 'green' : data.state === 'error' ? 'red' : 'slate';
+  const label = on ? 'Ulangan' : !data.hasApi ? 'API sozlanmagan' : data.state === 'error' ? 'Xato' : 'Ulanmagan';
+  return (
+    <Card className="p-5 xl:col-span-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Bot size={18} className="text-emerald-600" /><h3 className="font-semibold">Avto-to'lov (userbot · @{data.bankBot})</h3>
+        <Badge tone={tone}>{label}</Badge>
+      </div>
+      {on && (
+        <div className="mt-3 grid grid-cols-2 gap-3 text-sm lg:grid-cols-4">
+          <div><div className="text-xs text-slate-500">Akkaunt</div><div className="font-medium">{data.account?.name}{data.account?.username ? ` (@${data.account.username})` : ''}</div></div>
+          <div><div className="text-xs text-slate-500">Bank xabarlari</div><div className="font-medium">{data.msgCount} {data.lastMsgAt ? `· ${ago(data.lastMsgAt)}` : ''}</div></div>
+          <div><div className="text-xs text-slate-500">Avto-tasdiqlangan</div><div className="font-medium">{data.paidCount} {data.lastPaidAt ? `· ${ago(data.lastPaidAt)}` : ''}</div></div>
+          <div><div className="text-xs text-slate-500">Ishga tushgan</div><div className="font-medium">{data.startedAt ? ago(data.startedAt) : '—'}</div></div>
+        </div>
+      )}
+      {data.state === 'error' && <p className="mt-2 text-sm text-rose-600">{data.error}</p>}
+      {!data.hasApi ? (
+        <p className="mt-2 text-sm text-slate-600">Render → Environment'ga <code>USERBOT_API_ID</code> va <code>USERBOT_API_HASH</code> qo'shing (my.telegram.org → API development tools), keyin shu yerdan yoki botda <code>/userbot</code> orqali QR bilan ulang.</p>
+      ) : (
+        <>
+          <p className="mt-2 text-xs text-slate-500">QR kod sizning Telegram'ingizga (botga) yuboriladi. Telefonda: Sozlamalar → Qurilmalar → Qurilmani ulash → skanerlang. Botda <code>/userbot</code> buyrug'i ham shu ishni qiladi.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button className="btn-dark" onClick={() => act(() => api('/premium/userbot/qr', { method: 'POST' }), "📷 QR kod Telegram'ingizga yuborildi").then(reload)}><QrCode size={16} /> {on ? 'Boshqa akkaunt (QR)' : 'QR orqali ulash'}</button>
+            {on && <button className="btn-light" onClick={() => act(() => api('/premium/userbot/restart', { method: 'POST' }), '🔄 Qayta ulandi').then(reload)}><RefreshCw size={16} /> Qayta ulash</button>}
+            {on && <button className="btn-light" onClick={() => { if (confirm("Userbot uzilsinmi? Avto-to'lov o'chadi.")) act(() => api('/premium/userbot/off', { method: 'POST' }), '⛔ Uzildi').then(reload); }}><Power size={16} /> Uzish</button>}
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
 function GiveAndSettings() {
   const act = useAction();
   const { data, error, loading, reload } = useApi('/premium/settings');
@@ -173,6 +212,7 @@ function GiveAndSettings() {
   );
   return (
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+      <UserbotCard />
       <Card className="p-5">
         <div className="flex items-center gap-2"><Gift size={18} className="text-violet-600" /><h3 className="font-semibold">Qo'lda premium berish</h3></div>
         <p className="mt-1 text-xs text-slate-500">Faol premium bo'lsa, muddat uning tugash sanasidan qo'shiladi.</p>
@@ -191,8 +231,8 @@ function GiveAndSettings() {
           {field('priceMonth', "1 oy narxi (so'm)")}
           {field('freeQuestions', 'Bepul ochiq savollar', 'number', 'Har bir testdan tasodifiy')}
           {field('freeUploads', 'Bepul yuklashlar soni')}
-          {field('suffixMin', 'Suffix (min)', 'number', 'Noyob summa = narx + suffix')}
-          {field('suffixMax', 'Suffix (max)')}
+          {field('suffixMin', 'Qo\'shimcha (min)', 'number', 'Noyob summa = narx + qo\'shimcha, masalan 7 000 + 12 = 7 012')}
+          {field('suffixMax', 'Qo\'shimcha (max)', 'number', 'Standart: 11–99')}
           {field('ttlMin', "To'lov muddati (daqiqa)")}
           {field('maxQuestionsPerFile', 'Faylda maksimal savol')}
           {field('dailyUploadCap', 'Kunlik yuklash chegarasi', 'number', 'Suiiste\'molga qarshi (premium uchun ham)')}
