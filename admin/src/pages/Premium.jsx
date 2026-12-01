@@ -196,6 +196,8 @@ function GiveAndSettings() {
           {field('ttlMin', "To'lov muddati (daqiqa)")}
           {field('maxQuestionsPerFile', 'Faylda maksimal savol')}
           {field('dailyUploadCap', 'Kunlik yuklash chegarasi', 'number', 'Suiiste\'molga qarshi (premium uchun ham)')}
+          {field('firstUploadPremiumDays', 'Birinchi test uchun Premium (kun)', 'number', "Universitetida birinchi bo'lib umumiy test yuklaganga; 0 — o'chiq")}
+          {field('firstUploadMinQuestions', 'Bonus uchun minimal savollar', 'number', 'Javobi bor savollar soni')}
         </div>
         <button className="btn-dark mt-3" onClick={() => act(() => api('/premium/settings', { method: 'PUT', body: s }), '💾 Saqlandi').then(reload)}><Save size={16} /> Saqlash</button>
       </Card>
