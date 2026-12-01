@@ -1040,11 +1040,38 @@ function extraMenuRows(ctx) {
 }
 
 // Ro'yxatdan o'tish tugaganda: statistika, eslatma, referral bonusi
+// Universitetida umumiy testlar soni (tayyor fanlarsiz)
+function universityTestCount(key) {
+    if (!key) return 0;
+    return library.allTests().filter((t) => !t.builtin && !t.isPrivate && t.univKey === key).length;
+}
+// Universitetida birinchi bo'lib umumiy test yuklagan talabaga bepul Premium (bir marta)
+async function rewardFirstUniversityTest(ctx, uid, t) {
+    const db = getDb(); const u = db.users[uid];
+    const s = payments.settings();
+    if (!u || u.firstUnivUploadRewarded || !(s.firstUploadPremiumDays > 0)) return;
+    const key = onboarding.univKeyOf(u);
+    const others = library.allTests().filter((x) => x.id !== t.id && !x.builtin && !x.isPrivate && x.univKey === key);
+    const answered = library.questionsOf(t.id).filter((q) => q.a).length;
+    if (!key || others.length || answered < s.firstUploadMinQuestions) return;
+    u.firstUnivUploadRewarded = true; saveDb(db);
+    await adminPanel.giveVip(uid, s.firstUploadPremiumDays, { notify: false }).catch(() => {});
+    await ctx.replyWithHTML(`🎁 <b>Rahmat!</b> Siz universitetingiz uchun birinchi umumiy testni yukladingiz.\n⭐ Sizga <b>${s.firstUploadPremiumDays} kun bepul Premium</b> berildi!`).catch(() => {});
+}
+
 async function onUserRegistered(ctx, cu) {
     const userId = ctx.from.id;
     stats.newUser();
     study.setReminder(userId, '20:00');
     linkBuiltin(userId);
+    // Universitetida testlar kam bo'lsa — birinchi bo'lib yuklashga taklif (bepul Premium)
+    const days = payments.settings().firstUploadPremiumDays;
+    if (universityTestCount(onboarding.univKeyOf(cu)) < 3) {
+        await ctx.replyWithHTML(
+            `📚 <b>Universitetingiz uchun hali testlar kam.</b>\n\nBirinchi bo'lib test yuklang va universitetingiz talabalari bilan ulashing${days > 0 ? ` — sizga <b>${days} kun bepul Premium</b> 🎁` : ''}.`,
+            Markup.inlineKeyboard([[Markup.button.callback('📤 Test yuklash', 'up:intro')]]),
+        ).catch(() => {});
+    }
     if (!(cu.referralBonusPending && cu.referredBy)) return;
     const REFERRAL_BONUS = 50;
     const REFERRAL_VIP_MILESTONE = 20;
@@ -2310,6 +2337,8 @@ const uploadFeature = require('./lib/uploadFeature')(bot, {
     onTestFinished: () => stats.testFinished(),
     library, bank, payments, showTests: (ctx) => study.showSubjects(ctx),
     adminContactUrl: () => adminContactUrl,
+    univKeyOf: (u) => onboarding.univKeyOf(u),
+    onPublicTest: (ctx, uid, t) => rewardFirstUniversityTest(ctx, uid, t),
     notifyAdmin: (html) => bot.telegram.sendMessage(ADMIN_ID, html, { parse_mode: 'HTML' }).catch(() => {}),
 });
 // "Adminga murojaat" havolasi: ADMIN_CONTACT (masalan https://t.me/username) yoki adminning Telegram username'i
@@ -2337,6 +2366,13 @@ ensureBuiltinTest();
     for (const [id, u] of Object.entries(db.users || {})) if (u?.isRegistered && !u.builtinLinked && /^\d+$/.test(id)) { library.link(id, BUILTIN_TEST_ID, { freeCount: payments.settings().freeQuestions }); u.builtinLinked = true; linked++; }
     if (linked) saveDb(db);
     if (moved || linked) console.log(`✅ [Kutubxona] ${moved} ta eski test ko'chirildi, ${linked} ta talabaga tayyor fan qo'shildi`);
+    // Oldin yuklangan testlarga yuklovchining universitetini yozish (universitet statistikasi uchun)
+    for (const t of library.allTests()) {
+        if (t.univKey || !t.ownerId || t.builtin) continue;
+        const owner = getDb().users[t.ownerId];
+        const key = owner && onboarding.univKeyOf(owner);
+        if (key) library.updateTest(t.id, { univKey: key });
+    }
 })();
 
 // ============================================================
@@ -2351,7 +2387,7 @@ const adminPanel = require('./lib/adminPanel')({
     getWebUsers, saveWebUsers, getWebScores, saveWebScores,
     prepareTournamentQuestions, finalizeTournament,
     clearTourDeadline: () => { if (tourDeadlineTimer) { clearTimeout(tourDeadlineTimer); tourDeadlineTimer = null; } },
-    userTests: uploadFeature.store, stats, readJSON, writeJSON, payments, onboarding, library,
+    userTests: uploadFeature.store, stats, readJSON, writeJSON, payments, onboarding, library, leaderboard,
     LIMITS: uploadFeature.LIMITS, LIMIT_KEYS: uploadFeature.LIMIT_KEYS,
     semesterForKurs,
 });
