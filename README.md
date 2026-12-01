@@ -48,8 +48,10 @@ Narxlar, karta, bepul limitlar — admin panel → **Premium va to'lovlar → So
 
 - Noyob summa: narx + suffix (pending va oxirgi 24 soatdagilar band). Bitta foydalanuvchida bitta faol to'lov.
 - Userbot (GramJS, shu jarayonda) karta botidan kelgan xabardagi summa bo'yicha to'lovni avtomatik tasdiqlaydi.
-  Sozlash: `node scripts/userbot-login.js` → `USERBOT_SESSION`, va `USERBOT_API_ID`, `USERBOT_API_HASH`, `CARDXABAR_BOT`.
-  Sessiya satri akkauntga to'liq kirish beradi — faqat Render Environment'da saqlang.
+  Sozlash: Render Environment'ga `USERBOT_API_ID`, `USERBOT_API_HASH` (my.telegram.org) qo'ying → botga `/userbot`
+  (yoki admin panel → Premium → Sozlamalar → "QR orqali ulash") → telefonda Sozlamalar → Qurilmalar → Qurilmani ulash → QR'ni skanerlang.
+  Sessiya `DATA_DIR/userbot/session.json` da saqlanadi (Postgres zaxirasiga ham tushadi). Noyob summa: narx + 11…99 so'm.
+  Xabardagi karta oxiri (`***4625`) sozlamadagi karta bilan mos bo'lmasa, to'lov hisoblanmaydi.
 - Userbot o'chiq bo'lsa yoki tasdiq kelmasa: **✅ To'ladim** → 2–3 daqiqadan keyin chek skrinshoti so'raladi → admin tasdiqlaydi.
 - Mos kelmagan to'lovlar adminga keladi (bot va panel); kechikkan to'lov avtomatik ulanmaydi.
 - Fon vazifasi (5 daqiqa): muddati o'tganlar `expired`, premium tugashiga 1 kun qolganda eslatma.
@@ -87,7 +89,8 @@ Ma'lumotlar tuzilmasi: `docs/schema.sql` (hozir JSON fayllarda, Neon'ga zaxirala
 | `FREE_AI_EXTRACT_CHARS` | `30000` | bepul AI o'qishda matn chegarasi (~150 savol) |
 | `FREE_EXPLAIN_DAILY` / `VIP_EXPLAIN_DAILY` | `3` / `100` | kunlik tushuntirishlar |
 | `MAX_UPLOAD_MB` | `20` | fayl hajmi chegarasi (20 dan oshmaydi — Telegram cheklovi) |
-| `USERBOT_API_ID`, `USERBOT_API_HASH`, `USERBOT_SESSION` | — | to'lovni avtomatik tasdiqlash (bo'lmasa — chek skrinshoti) |
+| `USERBOT_API_ID`, `USERBOT_API_HASH` | — | to'lovni avtomatik tasdiqlash; ulash — botda `/userbot` (QR) |
+| `USERBOT_SESSION` | — | ixtiyoriy: tayyor sessiya satri (bo'lmasa `/userbot` orqali olingani ishlatiladi) |
 | `CARDXABAR_BOT` | `CardXabarBot` | karta xabarlari keladigan bot username'i |
 | `CARD_MSG_KEYWORD` | `Perevod na kartu` | kirim xabarini tanish uchun so'z |
 
