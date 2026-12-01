@@ -53,7 +53,12 @@ Narxlar, karta, bepul limitlar — admin panel → **Premium va to'lovlar → So
   Sessiya `DATA_DIR/userbot/session.json` da saqlanadi (Postgres zaxirasiga ham tushadi). Noyob summa: narx + 11…99 so'm.
   Xabardagi karta oxiri (`***4625`) sozlamadagi karta bilan mos bo'lmasa, to'lov hisoblanmaydi.
 - Userbot o'chiq bo'lsa yoki tasdiq kelmasa: **✅ To'ladim** → 2–3 daqiqadan keyin chek skrinshoti so'raladi → admin tasdiqlaydi.
-- Mos kelmagan to'lovlar adminga keladi (bot va panel); kechikkan to'lov avtomatik ulanmaydi.
+- Bank xabari (`lib/cardNotices.js`): ➕ qatori yoki kirim so'zi (popolnenie, perevod na kartu…) → summa; 💵 qoldiq hech qachon olinmaydi; chiqim (➖, oplata…) e'tiborsiz.
+- Har bir xabar `payment_notices.json` jurnaliga yoziladi (kalit yagona — ikki marta hisoblanmaydi). Natijalar: matched, late, matched_manual, ambiguous, unmatched, fractional, other_card, not_income.
+- Bir xil summali 2+ to'lov → hech biri tasdiqlanmaydi (ambiguous). Kasrli summa hech qachon mos kelmaydi.
+- Kech to'lov: summa (ttl + `lateMin`, standart 120 daqiqa) davomida band turadi, shu oynada kelgan pul avtomatik tasdiqlanadi.
+- Avto-tasdiq panelda o'chirilsa — adminga "Tasdiqlash" tugmasi bilan boradi. Mos kelmaganlar haqida admin faqat kimdir to'lov kutayotganda xabar oladi.
+- Zaxira: userbot ishlamasa, CardXabar xabarini botga forward qiling — xuddi shu tekshiruvdan o'tadi.
 - Fon vazifasi (5 daqiqa): muddati o'tganlar `expired`, premium tugashiga 1 kun qolganda eslatma.
 - Admin: `/premium USER_ID KUNLAR`, `/ulash UNMATCHED_ID USER_ID week|month`.
 
@@ -91,8 +96,9 @@ Ma'lumotlar tuzilmasi: `docs/schema.sql` (hozir JSON fayllarda, Neon'ga zaxirala
 | `MAX_UPLOAD_MB` | `20` | fayl hajmi chegarasi (20 dan oshmaydi — Telegram cheklovi) |
 | `USERBOT_API_ID`, `USERBOT_API_HASH` | — | to'lovni avtomatik tasdiqlash; ulash — botda `/userbot` (QR) |
 | `USERBOT_SESSION` | — | ixtiyoriy: tayyor sessiya satri (bo'lmasa `/userbot` orqali olingani ishlatiladi) |
-| `CARDXABAR_BOT` | `CardXabarBot` | karta xabarlari keladigan bot username'i |
-| `CARD_MSG_KEYWORD` | `Perevod na kartu` | kirim xabarini tanish uchun so'z |
+| `CARD_NOTIFY_BOTS` (yoki `CARDXABAR_BOT`) | `CardXabarBot` | bank xabarlari keladigan botlar, vergul bilan |
+| `CARD_LAST4` | karta raqamidan | faqat shu karta xabarlari hisobga olinadi |
+| `CARD_NOTIFY_REGEX` | — | boshqa bank formati: `(?<amount>...)` nomli guruhli regex |
 
 Skaner fayllarda ajratish sifati past bo'lsa: `AI_MODEL_EXTRACT=claude-sonnet-5-5`. Modellarni admin paneldan ham o'zgartirish mumkin.
 Har bir AI so'rovi va uning taxminiy narxi `<DATA_DIR>/ai_usage.json` ga yoziladi.

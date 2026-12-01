@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, X, ImageOff, ZoomIn, Link2, Trash2, Gift, Save, Wallet, Users, TrendingUp, Star, Bot, QrCode, RefreshCw, Power } from 'lucide-react';
-import { Card, CardHeader, PageHeader, Badge, Avatar, Tabs, Modal, Loading, ErrorBox, Empty, StatCard, som, ago, date } from '../components/ui.jsx';
+import { Card, CardHeader, PageHeader, Badge, Avatar, Tabs, Modal, Loading, ErrorBox, Empty, StatCard, Toggle, som, ago, date } from '../components/ui.jsx';
 import { useAction } from '../components/Layout.jsx';
 import { api, apiBlobUrl, useApi } from '../data/api.js';
 
@@ -161,8 +161,8 @@ function UserbotCard() {
   const { data, reload } = useApi('/premium/userbot', { refreshMs: 15000 });
   if (!data) return null;
   const on = data.state === 'connected';
-  const tone = on ? 'green' : data.state === 'error' ? 'red' : 'slate';
-  const label = on ? 'Ulangan' : !data.hasApi ? 'API sozlanmagan' : data.state === 'error' ? 'Xato' : 'Ulanmagan';
+  const tone = on ? 'green' : ['error', 'bad', 'no_bot'].includes(data.state) ? 'red' : 'slate';
+  const label = on ? 'Ulangan' : !data.hasApi ? 'API sozlanmagan' : { error: 'Tarmoq xatosi (qayta ulanadi)', bad: 'Sessiya bekor — qayta ulang', no_bot: 'Bank boti topilmadi' }[data.state] || 'Ulanmagan';
   return (
     <Card className="p-5 xl:col-span-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -185,7 +185,7 @@ function UserbotCard() {
           ))}
         </div>
       )}
-      {data.state === 'error' && <p className="mt-2 text-sm text-rose-600">{data.error}</p>}
+      {['error', 'bad', 'no_bot'].includes(data.state) && <p className="mt-2 text-sm text-rose-600">{data.error}</p>}
       {!data.hasApi ? (
         <p className="mt-2 text-sm text-slate-600">Render → Environment'ga <code>USERBOT_API_ID</code> va <code>USERBOT_API_HASH</code> qo'shing (my.telegram.org → API development tools), keyin shu yerdan yoki botda <code>/userbot</code> orqali QR bilan ulang.</p>
       ) : (
@@ -243,6 +243,8 @@ function GiveAndSettings() {
           {field('suffixMin', 'Qo\'shimcha (min)', 'number', 'Noyob summa = narx + qo\'shimcha, masalan 7 000 + 12 = 7 012')}
           {field('suffixMax', 'Qo\'shimcha (max)', 'number', 'Standart: 11–99')}
           {field('ttlMin', "To'lov muddati (daqiqa)")}
+          {field('lateMin', "Kech to'lov oynasi (daqiqa)", 'number', "Muddatdan keyin shuncha vaqt summa band turadi va kech kelgan pul ham shu to'lovga yoziladi")}
+          <div className="py-2"><Toggle checked={!!s.autoConfirm} onChange={(v) => setS({ ...s, autoConfirm: v })} label="Avto-tasdiq" hint="O'chiq bo'lsa, mos kelgan to'lov adminga 'Tasdiqlash' tugmasi bilan boradi" /></div>
           {field('maxQuestionsPerFile', 'Faylda maksimal savol')}
           {field('dailyUploadCap', 'Kunlik yuklash chegarasi', 'number', 'Suiiste\'molga qarshi (premium uchun ham)')}
           {field('firstUploadPremiumDays', 'Birinchi test uchun Premium (kun)', 'number', "Universitetida birinchi bo'lib umumiy test yuklaganga; 0 — o'chiq")}
@@ -251,6 +253,31 @@ function GiveAndSettings() {
         <button className="btn-dark mt-3" onClick={() => act(() => api('/premium/settings', { method: 'PUT', body: s }), '💾 Saqlandi').then(reload)}><Save size={16} /> Saqlash</button>
       </Card>
     </div>
+  );
+}
+
+// 📨 Bank xabarlari jurnali: har bir CardXabar xabari va natijasi
+function NoticesTab() {
+  const { data, error, loading, reload } = useApi('/premium/notices', { refreshMs: 20000 });
+  if (loading && !data) return <Loading />;
+  if (error && !data) return <ErrorBox error={error} onRetry={reload} />;
+  const tone = (r) => (['matched', 'late'].includes(r) ? 'green' : ['unmatched', 'ambiguous', 'fractional', 'no_amount'].includes(r) ? 'amber' : r === 'matched_manual' ? 'blue' : 'slate');
+  return (
+    <Card>
+      <CardHeader title="Bank xabarlari" subtitle="Userbot o'qigan va admin forward qilgan xabarlar. Bitta xabar faqat bir marta hisoblanadi." />
+      {data.notices.length ? (
+        <div className="divide-y divide-white/60">
+          {data.notices.map((n) => (
+            <div key={n.key} className="flex flex-col gap-1 px-4 py-3 text-sm sm:flex-row sm:items-start sm:gap-4">
+              <div className="w-40 shrink-0 text-xs text-slate-500">{ago(n.at)}<div className="truncate">{n.key.startsWith('fwd:') ? '📨 forward' : '🤖 userbot'}</div></div>
+              <div className="w-28 shrink-0 font-semibold">{n.amount ? som(n.amount) : '—'}{n.last4 && <div className="text-xs font-normal text-slate-500">***{n.last4}</div>}</div>
+              <div className="w-52 shrink-0"><Badge tone={tone(n.result)}>{n.resultText}</Badge></div>
+              <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-sans text-xs text-slate-600">{n.text}</pre>
+            </div>
+          ))}
+        </div>
+      ) : <Empty icon="📨" text="Hali bank xabari kelmagan" />}
+    </Card>
   );
 }
 
@@ -295,6 +322,7 @@ export default function Premium() {
           { value: 'payments', label: "To'lovlar" },
           { value: 'unmatched', label: 'Mos kelmaganlar', count: st?.unmatched },
           { value: 'screens', label: 'Skrinshotlar', count: st?.manualReview },
+          { value: 'notices', label: 'Bank xabarlari' },
           { value: 'settings', label: 'Premium berish va sozlamalar' },
           { value: 'stats', label: 'Statistika' },
         ]} />
@@ -302,6 +330,7 @@ export default function Premium() {
       {tab === 'payments' && <PaymentsTab />}
       {tab === 'unmatched' && <UnmatchedTab />}
       {tab === 'screens' && <ScreenshotsTab />}
+      {tab === 'notices' && <NoticesTab />}
       {tab === 'settings' && <GiveAndSettings />}
       {tab === 'stats' && <StatsTab />}
     </>

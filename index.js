@@ -980,6 +980,8 @@ bot.use(async (ctx, next) => {
 const bank = require('./lib/questionBank').createBank(DATA_DIR);
 const library = require('./lib/library').createLibrary({ DATA_DIR, bank, readJSON, writeJSON });
 
+// 📨 Admin forward qilgan CardXabar xabari (userbot zaxirasi) — ro'yxatdan o'tish handlerlaridan oldin
+bot.on('message', (ctx, next) => payments.forwardHandler(ctx, next));
 const onboarding = require('./lib/onboarding')(bot, {
     DATA_DIR, getDb, saveDb, getConfig, saveConfig, ADMIN_ID, esc: escapeHTML, readJSON, writeJSON,
     showMainMenu: (ctx) => showSubjectMenu(ctx),
