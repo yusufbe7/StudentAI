@@ -177,6 +177,14 @@ function UserbotCard() {
           <div><div className="text-xs text-slate-500">Ishga tushgan</div><div className="font-medium">{data.startedAt ? ago(data.startedAt) : '—'}</div></div>
         </div>
       )}
+      {on && data.recent?.length > 0 && (
+        <div className="mt-3 space-y-1 text-xs">
+          <div className="font-medium text-slate-600">Oxirgi bank xabarlari</div>
+          {data.recent.map((x, i) => (
+            <div key={i} className="rounded-lg bg-white/50 px-2 py-1"><span className="text-slate-500">{ago(x.at)}</span> · <b>{x.result}</b><div className="truncate text-slate-500">{x.text}</div></div>
+          ))}
+        </div>
+      )}
       {data.state === 'error' && <p className="mt-2 text-sm text-rose-600">{data.error}</p>}
       {!data.hasApi ? (
         <p className="mt-2 text-sm text-slate-600">Render → Environment'ga <code>USERBOT_API_ID</code> va <code>USERBOT_API_HASH</code> qo'shing (my.telegram.org → API development tools), keyin shu yerdan yoki botda <code>/userbot</code> orqali QR bilan ulang.</p>
@@ -185,6 +193,7 @@ function UserbotCard() {
           <p className="mt-2 text-xs text-slate-500">QR kod sizning Telegram'ingizga (botga) yuboriladi. Telefonda: Sozlamalar → Qurilmalar → Qurilmani ulash → skanerlang. Botda <code>/userbot</code> buyrug'i ham shu ishni qiladi.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button className="btn-dark" onClick={() => act(() => api('/premium/userbot/qr', { method: 'POST' }), "📷 QR kod Telegram'ingizga yuborildi").then(reload)}><QrCode size={16} /> {on ? 'Boshqa akkaunt (QR)' : 'QR orqali ulash'}</button>
+            {on && <button className="btn-light" onClick={() => act(() => api('/premium/userbot/check', { method: 'POST' }), (r) => `🔍 ${r.count} ta xabar tekshirildi, tasdiqlandi: ${r.paid}`).then(reload)}><RefreshCw size={16} /> Hozir tekshirish</button>}
             {on && <button className="btn-light" onClick={() => act(() => api('/premium/userbot/restart', { method: 'POST' }), '🔄 Qayta ulandi').then(reload)}><RefreshCw size={16} /> Qayta ulash</button>}
             {on && <button className="btn-light" onClick={() => { if (confirm("Userbot uzilsinmi? Avto-to'lov o'chadi.")) act(() => api('/premium/userbot/off', { method: 'POST' }), '⛔ Uzildi').then(reload); }}><Power size={16} /> Uzish</button>}
           </div>
