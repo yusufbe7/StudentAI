@@ -2,7 +2,7 @@ import { useState, createContext, useContext, useCallback, useRef } from 'react'
 import { NavLink, useLocation, useNavigate, Outlet, Navigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  LayoutDashboard, Wallet, Users, Gem, Megaphone, ShieldCheck, BookOpen, Trophy,
+  LayoutDashboard, Wallet, Users, Gem, Megaphone, ShieldCheck, BookOpen,
   Radio, ScrollText, Settings, Search, Bot, Menu, X, GraduationCap, LogOut, RefreshCw,
 } from 'lucide-react';
 import { Avatar, Toast, usd } from './ui.jsx';
@@ -16,14 +16,12 @@ const NAV = (c = {}) => [
   { group: 'Foydalanuvchilar', items: [
     { to: '/users', label: 'Foydalanuvchilar', icon: Users },
     { to: '/premium', label: "Premium va to'lovlar", icon: Gem, badge: c.pendingPayments },
-    { to: '/payments', label: 'Eski cheklar (VIP)', icon: ScrollText },
     { to: '/universities', label: 'Universitetlar', icon: GraduationCap, badge: c.univRequests },
     { to: '/broadcast', label: 'Xabar tarqatish', icon: Megaphone },
   ] },
   { group: 'Kontent', items: [
-    { to: '/moderation', label: 'Moderatsiya', icon: ShieldCheck, badge: c.openReports },
-    { to: '/content', label: 'Fanlar va savollar', icon: BookOpen },
-    { to: '/tournament', label: 'Musobaqalar', icon: Trophy },
+    { to: '/library', label: 'Test kutubxonasi', icon: BookOpen },
+    { to: '/reports', label: 'Shikoyatlar', icon: ShieldCheck, badge: c.openReports },
   ] },
   { group: 'Tizim', items: [
     { to: '/channels', label: 'Majburiy kanallar', icon: Radio },

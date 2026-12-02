@@ -1,7 +1,39 @@
 import { ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
 import { Wallet, Cpu, TrendingUp, Gem, AlertTriangle } from 'lucide-react';
-import { Card, CardHeader, StatCard, PageHeader, Badge, Avatar, Loading, ErrorBox, Empty, som, usd, fmt, ago } from '../components/ui.jsx';
-import { useApi } from '../data/api.js';
+import { Play } from 'lucide-react';
+import { Card, CardHeader, StatCard, PageHeader, Badge, Avatar, Loading, ErrorBox, Empty, som, usd, fmt, ago, date } from '../components/ui.jsx';
+import { useAction } from '../components/Layout.jsx';
+import { api, useApi } from '../data/api.js';
+
+// 🤖 AI navbati: javobsiz savollar AI javobini kutmoqda
+function AiQueueCard() {
+  const act = useAction();
+  const { data, reload } = useApi('/ai-queue', { refreshMs: 15000 });
+  if (!data) return null;
+  const left = data.aiBudget ? Math.max(0, data.aiBudget - data.aiCostMonth) : null;
+  return (
+    <Card className="mt-5">
+      <CardHeader title="AI navbati" subtitle="Yuklangan testlardagi javobsiz savollar — AI javob topadi va talabaga xabar boradi"
+        right={<button className="btn-dark !py-1.5 text-xs" disabled={!data.aiEnabled || data.running} onClick={() => act(() => api('/ai-queue/run', { method: 'POST' }), '▶️ Navbat ishga tushirildi').then(reload)}><Play size={14} /> {data.running ? 'Ishlayapti…' : 'Hozir ishga tushirish'}</button>} />
+      <div className="grid grid-cols-2 gap-3 px-5 pt-3 text-sm lg:grid-cols-4">
+        <div><p className="text-xs text-slate-500">Kutayotgan savollar</p><p className="text-xl font-bold">{fmt(data.questions)}</p><p className="text-xs text-slate-500">{data.jobs.length} ta test</p></div>
+        <div><p className="text-xs text-slate-500">Oxirgi ishlov</p><p className="font-semibold">{data.lastDoneAt ? ago(data.lastDoneAt) : '—'}</p><p className="text-xs text-slate-500">shu sessiyada {fmt(data.answered)} ta javob</p></div>
+        <div><p className="text-xs text-slate-500">Budjetdan qoldi (oy)</p><p className="font-semibold">{left === null ? 'Cheksiz' : usd(left)}</p><p className="text-xs text-slate-500">{usd(data.aiCostMonth)} ishlatildi</p></div>
+        <div><p className="text-xs text-slate-500">Holat</p>
+          {!data.aiEnabled ? <Badge tone="red">AI o'chiq</Badge> : data.pausedUntil ? <Badge tone="amber">To'xtatilgan ({date(data.pausedUntil)})</Badge> : data.running ? <Badge tone="blue">Ishlayapti</Badge> : <Badge tone="green">Tayyor</Badge>}
+        </div>
+      </div>
+      {data.lastError && <p className="mx-5 mt-3 rounded-lg bg-rose-50/80 px-3 py-2 text-xs text-rose-700">Oxirgi xato ({ago(data.lastErrorAt)}): {data.lastError}</p>}
+      {data.jobs.length > 0 ? (
+        <div className="overflow-x-auto p-2">
+          <table className="w-full"><thead><tr><th className="th">Test</th><th className="th text-right">Savollar</th><th className="th text-right">Kutayotgan talaba</th><th className="th text-right">Urinish</th><th className="th">Qo'shilgan</th></tr></thead>
+            <tbody>{data.jobs.map((j) => <tr key={j.testId} className="border-t border-white/60"><td className="td">{j.title}</td><td className="td text-right">{j.questions}</td><td className="td text-right">{j.users}</td><td className={`td text-right ${j.tries ? 'text-rose-600' : ''}`}>{j.tries}</td><td className="td text-xs text-slate-500">{ago(j.at)}</td></tr>)}</tbody>
+          </table>
+        </div>
+      ) : <Empty icon="✅" text="Navbat bo'sh" />}
+    </Card>
+  );
+}
 
 const TASKS = { extract: "Fayl o'qish (AI)", solve: 'Javobsiz savollar', explain: '"Tushuntirish"' };
 const modelName = (m = '') => m.replace('claude-', '').replace(/-(\d)-(\d)/, ' $1.$2').replace(/^\w/, (c) => c.toUpperCase());
@@ -34,7 +66,7 @@ export default function Finance() {
         <StatCard icon={Wallet} tone="emerald" title="Shu oy daromad" value={som(cur.revenue)} change={prev.revenue ? Math.round(((cur.revenue - prev.revenue) / prev.revenue) * 100) : undefined} hint={`O'tgan oy: ${som(prev.revenue)}`} />
         <StatCard icon={Cpu} tone="rose" title="AI xarajati (oy)" value={usd(cur.aiCostUsd)} hint={`≈ ${som(Math.round(cur.aiCostUsd * USD_UZS))}`} />
         <StatCard icon={TrendingUp} tone="sky" title="Sof foyda (taxminiy)" value={som(Math.round(profit))} hint="Daromad − AI (1$ ≈ 12 800 so'm)" />
-        <StatCard icon={Gem} tone="amber" title="Faol VIP'lar" value={fmt(d.activeVips)} hint={`Narx: ${som(d.vipPrice)} / 30 kun`} />
+        <StatCard icon={Gem} tone="amber" title="Faol Premium'lar" value={fmt(d.activeVips)} hint={d.prices ? `Narx: ${som(d.prices.week)} / hafta · ${som(d.prices.month)} / oy` : ''} />
       </div>
 
       <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-3">
@@ -102,7 +134,7 @@ export default function Finance() {
         </Card>
 
         <Card>
-          <CardHeader title="Oxirgi to'lovlar" subtitle="Tasdiqlangan va rad etilgan" />
+          <CardHeader title="Oxirgi to'lovlar" subtitle="Premium (avto va qo'lda) va eski VIP cheklar" />
           {d.recentPayments.length ? (
             <div className="overflow-x-auto p-2">
               <table className="w-full">
@@ -110,10 +142,10 @@ export default function Finance() {
                 <tbody>
                   {d.recentPayments.map((p) => (
                     <tr key={p.id} className="border-t border-white/60">
-                      <td className="td"><div className="flex items-center gap-2"><Avatar name={p.name || '?'} size={28} /><div><p className="font-medium">{p.name || p.userId}</p><p className="text-xs text-slate-500">{ago(p.decidedAt || p.createdAt)}</p></div></div></td>
+                      <td className="td"><div className="flex items-center gap-2"><Avatar name={p.name || '?'} size={28} /><div><p className="font-medium">{p.name || p.userId}</p><p className="text-xs text-slate-500">{ago(p.at)} · {p.source === 'auto' ? 'avto' : p.source === 'old' ? 'eski chek' : "qo'lda"}</p></div></div></td>
                       <td className="td text-slate-600">{p.plan}</td>
                       <td className="td text-right font-semibold">{som(p.amount)}</td>
-                      <td className="td">{p.status === 'approved' ? <Badge tone="green">To'landi</Badge> : <Badge tone="red">Rad etildi</Badge>}</td>
+                      <td className="td">{p.status === 'paid' ? <Badge tone="green">To'landi</Badge> : <Badge tone="red">Rad etildi</Badge>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -122,6 +154,7 @@ export default function Finance() {
           ) : <Empty text="Hali to'lov yo'q" />}
         </Card>
       </div>
+      <AiQueueCard />
     </>
   );
 }

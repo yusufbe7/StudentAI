@@ -141,13 +141,13 @@ export function Tabs({ value, onChange, items }) {
   );
 }
 
-export function Modal({ open, onClose, title, children, footer }) {
+export function Modal({ open, onClose, title, children, footer, wide = false }) {
   return (
     <AnimatePresence>
       {open && (
         <motion.div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/40 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
           <motion.div
-            className="glass-strong w-full max-w-lg rounded-2xl"
+            className={`glass-strong w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} rounded-2xl`}
             initial={{ y: 20, scale: 0.97 }}
             animate={{ y: 0, scale: 1 }}
             exit={{ y: 20, scale: 0.97 }}

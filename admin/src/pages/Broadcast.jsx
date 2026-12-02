@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
-import { Send, Clock, Users, Gem, GraduationCap, Moon, CheckCircle2, Bold, Italic, XCircle, Loader2 } from 'lucide-react';
+import { Send, Clock, Users, Gem, GraduationCap, Moon, CheckCircle2, Bold, Italic, XCircle, Loader2, Hourglass, FileQuestion, Link2 } from 'lucide-react';
 import { Card, CardHeader, PageHeader, Badge, Loading, ErrorBox, Empty, fmt, ago } from '../components/ui.jsx';
 import { useAction } from '../components/Layout.jsx';
 import { api, useApi } from '../data/api.js';
 
-const ICONS = { all: Users, vip: Gem, nonvip: Users, inactive: Moon };
+const ICONS = { all: Users, vip: Gem, nonvip: Users, inactive: Moon, expiring: Hourglass, notests: FileQuestion };
 const STATUS = {
   sent: ['green', 'Yuborildi'], sending: ['blue', 'Yuborilmoqda'], queued: ['blue', 'Navbatda'],
   scheduled: ['amber', 'Rejalashtirilgan'], cancelled: ['slate', 'Bekor qilingan'], interrupted: ['red', 'Uzilib qoldi'],
@@ -23,14 +23,16 @@ export default function Broadcast() {
   if (loading && !data) return <Loading />;
   if (error && !data) return <ErrorBox error={error} onRetry={reload} />;
 
-  const reach = segment === 'univ' ? (data.universities.find((u) => u.name === univ)?.count || 0) : (data.segments.find((s) => s.id === segment)?.count || 0);
+  const reach = segment === 'univ' ? (data.universities.find((u) => u.name === univ)?.count || 0)
+    : segment === 'source' ? ((data.sources || []).find((s) => s.name === univ)?.count || 0)
+    : (data.segments.find((s) => s.id === segment)?.count || 0);
   const wrap = (tag) => {
     const el = ta.current; if (!el) return;
     const { selectionStart: a, selectionEnd: b } = el;
     setText(`${text.slice(0, a)}<${tag}>${text.slice(a, b) || 'matn'}</${tag}>${text.slice(b)}`);
   };
   const send = () => act(
-    () => api('/broadcasts', { method: 'POST', body: { text, segment, univ: segment === 'univ' ? univ : null, scheduleAt: schedule && when ? new Date(when).toISOString() : null } }),
+    () => api('/broadcasts', { method: 'POST', body: { text, segment, univ: segment === 'univ' || segment === 'source' ? univ : null, scheduleAt: schedule && when ? new Date(when).toISOString() : null } }),
     schedule ? '🕒 Xabar rejalashtirildi' : `📤 ${fmt(reach)} kishiga yuborilmoqda...`,
   ).then((r) => { if (r) { setText(''); reload(); } });
 
@@ -52,7 +54,11 @@ export default function Broadcast() {
                 </button>
               );
             })}
-            <button onClick={() => { setSegment('univ'); if (!univ && data.universities[0]) setUniv(data.universities[0].name); }} className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm transition ${segment === 'univ' ? 'border-sky-500 bg-white/90 shadow-sm' : 'border-white/70 bg-white/45 hover:bg-white/70'}`}>
+            <button onClick={() => { setSegment('source'); setUniv(data.sources?.[0]?.name || ''); }} className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm transition ${segment === 'source' ? 'border-sky-500 bg-white/90 shadow-sm' : 'border-white/70 bg-white/45 hover:bg-white/70'}`}>
+              <Link2 size={17} className={segment === 'source' ? 'text-sky-600' : 'text-slate-400'} />
+              <span className="flex-1 font-medium">Havola (manba) bo'yicha</span>
+            </button>
+            <button onClick={() => { setSegment('univ'); setUniv(data.universities[0]?.name || ''); }} className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm transition ${segment === 'univ' ? 'border-sky-500 bg-white/90 shadow-sm' : 'border-white/70 bg-white/45 hover:bg-white/70'}`}>
               <GraduationCap size={17} className={segment === 'univ' ? 'text-sky-600' : 'text-slate-400'} />
               <span className="flex-1 font-medium">Universitet bo'yicha</span>
             </button>
@@ -60,6 +66,11 @@ export default function Broadcast() {
           {segment === 'univ' && (
             <select className="input mt-3" value={univ} onChange={(e) => setUniv(e.target.value)}>
               {data.universities.map((u) => <option key={u.name} value={u.name}>{u.name} ({u.count})</option>)}
+            </select>
+          )}
+          {segment === 'source' && (
+            <select className="input mt-3" value={univ} onChange={(e) => setUniv(e.target.value)}>
+              {(data.sources || []).map((s) => <option key={s.name} value={s.name}>{s.name === 'direct' ? "to'g'ridan-to'g'ri" : s.name} ({s.count})</option>)}
             </select>
           )}
 
@@ -70,7 +81,7 @@ export default function Broadcast() {
               <button title="Qiya" className="rounded-md p-1.5 hover:bg-white" onClick={() => wrap('i')}><Italic size={15} /></button>
               <span className="ml-auto self-center text-xs">{text.length} / 4000</span>
             </div>
-            <textarea ref={ta} className="min-h-40 w-full resize-y bg-transparent p-3 text-sm outline-none" placeholder="Masalan: 🏆 Shanba kuni soat 20:00 da musobaqa!" value={text} onChange={(e) => setText(e.target.value)} />
+            <textarea ref={ta} className="min-h-40 w-full resize-y bg-transparent p-3 text-sm outline-none" placeholder="Masalan: ⭐ Premium bugun 20% chegirma bilan!" value={text} onChange={(e) => setText(e.target.value)} />
           </div>
 
           <label className="mt-4 flex items-center gap-2 text-sm">

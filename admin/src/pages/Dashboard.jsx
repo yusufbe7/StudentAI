@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, CartesianGrid, Legend } from 'recharts';
-import { Users, Activity, Gem, ClipboardCheck, Wallet, Cpu, Clock, ShieldCheck, Megaphone, Crown, FileUp } from 'lucide-react';
+import { Users, Activity, Gem, ClipboardCheck, Wallet, Cpu, Clock, ShieldCheck, Crown, FileUp, Bot, GraduationCap, Banknote, Megaphone } from 'lucide-react';
 import { Card, CardHeader, StatCard, PageHeader, Badge, Avatar, Loading, ErrorBox, Empty, fmt, som, usd, ago } from '../components/ui.jsx';
 import { useApi } from '../data/api.js';
 
@@ -38,13 +38,39 @@ export default function Dashboard() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard icon={Users} tone="sky" title="Foydalanuvchilar" value={fmt(d.totalUsers)} hint={`${fmt(d.registered)} ta ro'yxatdan o'tgan`} />
         <StatCard icon={Activity} tone="violet" title="Bugun faol" value={fmt(d.activeToday)} hint="Botdan foydalanganlar" />
-        <StatCard icon={Gem} tone="amber" title="Faol VIP'lar" value={fmt(d.vipCount)} hint={`${vipRate}% konversiya`} />
+        <StatCard icon={Gem} tone="amber" title="Faol Premium'lar" value={fmt(d.vipCount)} hint={`${vipRate}% foydalanuvchi`} />
         <StatCard icon={ClipboardCheck} tone="emerald" title="Bugungi testlar" value={fmt(d.todayTests)} hint={`Shu hafta: ${fmt(weekTests)}`} />
         <StatCard icon={Wallet} tone="emerald" title="Shu oy daromad" value={som(d.monthRevenue)} change={pct(d.monthRevenue, d.prevRevenue)} hint="Tasdiqlangan to'lovlar" />
         <StatCard icon={Cpu} tone="rose" title="AI xarajati (oy)" value={usd(d.aiCostMonth)} hint={d.aiBudget ? `Budjet: ${usd(d.aiBudget)}` : 'Budjet belgilanmagan'} />
-        <button className="text-left" onClick={() => nav('/payments')}><StatCard icon={Clock} tone="amber" title="Kutilayotgan to'lovlar" value={d.pendingPayments} hint="Tasdiqlash kerak" /></button>
-        <button className="text-left" onClick={() => nav('/moderation')}><StatCard icon={ShieldCheck} tone="violet" title="Ochiq shikoyatlar" value={d.openReports} hint={`${d.uploadsCount} ta yuklangan test`} /></button>
+        <button className="text-left" onClick={() => nav('/premium')}><StatCard icon={Clock} tone="amber" title="Tekshirish kerak" value={d.pendingPayments} hint="Cheklar va mos kelmagan to'lovlar" /></button>
+        <button className="text-left" onClick={() => nav('/reports')}><StatCard icon={ShieldCheck} tone="violet" title="Ochiq shikoyatlar" value={d.openReports} hint={`${d.uploadsCount} ta yuklangan test`} /></button>
+        <button className="text-left" onClick={() => nav('/premium')}><StatCard icon={Banknote} tone="emerald" title="Bugungi to'lovlar" value={som(d.todayPaid.sum)} hint={`${d.todayPaid.count} ta to'lov`} /></button>
+        <button className="text-left" onClick={() => nav('/universities')}><StatCard icon={GraduationCap} tone="sky" title="Universitet so'rovlari" value={d.univRequests} hint={'"Boshqa" deb yozganlar'} /></button>
+        <button className="text-left" onClick={() => nav('/premium')}>
+          <StatCard icon={Bot} tone={d.userbot?.state === 'connected' ? 'emerald' : 'rose'} title="Avto-to'lov (userbot)"
+            value={!d.userbot?.hasApi ? 'Sozlanmagan' : d.userbot.state === 'connected' ? '🟢 Ishlayapti' : '🔴 To\'xtagan'}
+            hint={d.userbot?.state === 'connected' ? `${d.userbot.account || ''}${d.userbot.lastMsgAt ? ` · oxirgi xabar ${ago(d.userbot.lastMsgAt)}` : ''}` : "/userbot orqali ulang"} />
+        </button>
+        <button className="text-left" onClick={() => nav('/library')}><StatCard icon={FileUp} tone="violet" title="Yuklangan testlar" value={fmt(d.uploadsCount)} hint="Kutubxonaga o'tish" /></button>
       </div>
+
+      <Card className="mt-5">
+        <CardHeader title="Ro'yxatdan o'tish voronkasi" subtitle="Har qadamda nechta odam qoldi (jami)" />
+        <div className="space-y-2 px-5 pb-5 pt-3">
+          {d.funnel.map((f, i) => {
+            const base = d.funnel[0].value || 1;
+            const prevV = i ? d.funnel[i - 1].value : f.value;
+            const p = Math.round((f.value / base) * 100);
+            return (
+              <div key={f.step} className="flex items-center gap-3 text-sm">
+                <span className="w-40 shrink-0 text-slate-600">{f.step}</span>
+                <div className="h-6 flex-1 overflow-hidden rounded-lg bg-white/60"><div className="flex h-full items-center rounded-lg bg-sky-500/80 px-2 text-xs font-semibold text-white" style={{ width: `${Math.max(p, 3)}%` }}>{p}%</div></div>
+                <span className="w-24 shrink-0 text-right font-semibold">{fmt(f.value)}{i > 0 && prevV > 0 && <span className="ml-1 text-xs font-normal text-slate-400">({Math.round((f.value / prevV) * 100)}%)</span>}</span>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
 
       <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-3">
         <Card className="xl:col-span-2">
@@ -99,7 +125,7 @@ export default function Dashboard() {
 
       <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-2">
         <Card>
-          <CardHeader title="Kutilayotgan to'lovlar" subtitle="Chek yuborgan foydalanuvchilar" right={<button className="btn-light !py-1.5 text-xs" onClick={() => nav('/payments')}>Barchasi</button>} />
+          <CardHeader title="Tekshirish kerak" subtitle="Chek yuborganlar va mos kelmagan bank to'lovlari" right={<button className="btn-light !py-1.5 text-xs" onClick={() => nav('/premium')}>Barchasi</button>} />
           {d.pending.length ? (
             <ul className="px-2 pb-2 pt-3">
               {d.pending.map((p) => (
@@ -107,10 +133,10 @@ export default function Dashboard() {
                   <Avatar name={p.name || '?'} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{p.name || p.userId}</p>
-                    <p className="text-xs text-slate-500">{p.plan} · {ago(p.createdAt)}</p>
+                    <p className="text-xs text-slate-500">{p.plan === 'week' ? '1 hafta' : p.plan === 'month' ? '1 oy' : ''}{p.plan ? ' · ' : ''}{ago(p.at)}</p>
                   </div>
                   <span className="text-sm font-semibold">{som(p.amount)}</span>
-                  <Badge tone="amber">Kutilmoqda</Badge>
+                  {p.kind === 'review' ? <Badge tone="blue">Chek</Badge> : <Badge tone="amber">Mos kelmagan</Badge>}
                 </li>
               ))}
             </ul>
@@ -127,7 +153,7 @@ export default function Dashboard() {
                   <Avatar name={u.name} size={32} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{u.name} {u.isVip && <Gem size={12} className="inline text-amber-500" />}</p>
-                    <p className="truncate text-xs text-slate-500">{[u.univ, u.kurs].filter(Boolean).join(' · ') || '—'}</p>
+                    <p className="truncate text-xs text-slate-500">{u.univ || '—'}</p>
                   </div>
                   <span className="text-sm font-bold text-sky-700">{fmt(Math.round(u.score))}</span>
                 </li>
@@ -137,10 +163,6 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <Card className="mt-5 flex items-center gap-3 p-4">
-        <FileUp size={18} className="text-sky-600" />
-        <p className="text-sm text-slate-700">Talabalar yuklagan testlar: <b>{d.uploadsCount}</b> ta. Sifatlilarini "Moderatsiya" bo'limida bot menyusidagi fanga aylantirishingiz mumkin.</p>
-      </Card>
     </>
   );
 }
