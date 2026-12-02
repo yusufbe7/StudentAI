@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Power, Timer, Cpu, Gift, Save, RotateCcw, Trash2, AlertTriangle, ShieldAlert, Trophy, Users, DatabaseBackup } from 'lucide-react';
+import { Power, Timer, Cpu, Gift, Save, RotateCcw, Trash2, AlertTriangle, ShieldAlert, Users, DatabaseBackup } from 'lucide-react';
 import { Card, PageHeader, Toggle, Modal, Loading, ErrorBox, usd } from '../components/ui.jsx';
 import { useAction } from '../components/Layout.jsx';
 import { api, useApi } from '../data/api.js';
@@ -15,17 +15,15 @@ const AI_TASKS = [
   { key: 'explain', label: '"💡 Tushuntirish"' },
 ];
 const LIMITS = [
-  { key: 'freeUploads', label: 'Bepul fayl yuklash (VIP emaslar)' },
   { key: 'freeAiExtractChars', label: "Bepul AI o'qish chegarasi (belgi)" },
   { key: 'freeExplainDaily', label: 'Bepul tushuntirish / kun' },
-  { key: 'vipExplainDaily', label: 'VIP tushuntirish / kun' },
+  { key: 'vipExplainDaily', label: 'Premium tushuntirish / kun' },
   { key: 'freeSolveMax', label: 'Bepul AI javob (savolgacha)' },
   { key: 'maxFileMb', label: 'Fayl hajmi chegarasi (MB)' },
 ];
 const DANGER = {
   'clear-rating': { title: 'Reytingni tozalash', text: "Barcha foydalanuvchilar (bot va web) bali va statistikasi 0 ga tushiriladi. Qaytarib bo'lmaydi.", icon: RotateCcw },
-  'clear-expired-vip': { title: "Muddati o'tgan VIP'larni tozalash", text: "Muddati tugagan VIP obunalar o'chiriladi. Faol VIP'larga ta'sir qilmaydi.", icon: Trash2 },
-  'reset-tournament-scores': { title: 'Musobaqa ballarini tozalash', text: 'Barcha foydalanuvchilarning musobaqa bali va "yakunladi" belgisi tozalanadi.', icon: Trophy },
+  'clear-expired-vip': { title: "Muddati o'tgan Premium'larni tozalash", text: "Muddati tugagan Premium (VIP) belgilari o'chiriladi. Faol Premium'larga ta'sir qilmaydi.", icon: Trash2 },
 };
 
 // Eski server (Railway) ma'lumotlarini birlashtirish
@@ -97,8 +95,7 @@ export default function SettingsPage() {
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <Section icon={Power} title="Bot rejimi (darhol kuchga kiradi)">
           <Toggle label="Bot ishlayapti" hint="O'chirilsa, foydalanuvchilarga texnik ishlar xabari chiqadi" checked={!s.isMaintenance} onChange={(v) => toggle({ isMaintenance: !v }, v ? '🟢 Bot yoqildi' : "🔴 Bot to'xtatildi")} />
-          <Toggle label="Pullik rejim" hint="Yoqilsa, faqat VIP foydalanuvchilar test ishlay oladi" checked={s.isPaidMode} onChange={(v) => toggle({ isPaidMode: v }, v ? '💰 Pullik rejim' : '🆓 Bepul rejim')} />
-          <Toggle label="Turbo rejim" hint="Fanlar menyusida 🚀 Turbo yodlash tugmasi chiqadi" checked={s.turboMode} onChange={(v) => toggle({ turboMode: v }, v ? '🚀 Turbo yoqildi' : "Turbo o'chirildi")} />
+          <Toggle label="Pullik rejim" hint="Yoqilsa, faqat Premium foydalanuvchilar test ishlay oladi" checked={s.isPaidMode} onChange={(v) => toggle({ isPaidMode: v }, v ? '💰 Pullik rejim' : '🆓 Bepul rejim')} />
         </Section>
 
         <Section icon={Timer} title="Test sozlamalari">

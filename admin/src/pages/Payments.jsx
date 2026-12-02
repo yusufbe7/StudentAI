@@ -25,7 +25,7 @@ function Receipt({ id, onZoom }) {
 
 const REASONS = ["Chek aniq ko'rinmayapti", "Summa noto'g'ri", 'Chek takroriy', "To'lov topilmadi"];
 
-export default function Payments() {
+export default function Payments({ embedded = false }) {
   const act = useAction();
   const [tab, setTab] = useState('pending');
   const { data, error, loading, reload } = useApi(`/payments?status=${tab}`, { refreshMs: 30000 });
@@ -47,7 +47,7 @@ export default function Payments() {
 
   return (
     <>
-      <PageHeader title="VIP va to'lovlar" subtitle="Botga yuborilgan cheklar — tasdiqlansa VIP avtomatik yoqiladi va foydalanuvchiga xabar boradi" />
+      {!embedded && <PageHeader title="Eski cheklar (VIP)" subtitle="Eski tizimda botga yuborilgan cheklar" />}
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         <div className="space-y-4 xl:col-span-2">

@@ -650,11 +650,6 @@ function updateGlobalScore(userId, name, username, score, totalInTest, wrongCoun
     } catch (err) { console.error('[Score]', err.message); }
 }
 
-function prepareTournamentQuestions(count) {
-    let all = [];
-    Object.values(SUBJECTS).forEach(sub => { if (sub.questions) all = all.concat(sub.questions); });
-    return shuffle(all).slice(0, count);
-}
 
 // ============================================================
 // MENYU
@@ -662,14 +657,11 @@ function prepareTournamentQuestions(count) {
 function adminMainKeyboard(db) {
     const s = db.settings || {};
     const statusBtn = s.isMaintenance ? '🟢 Botni Yoqish' : "🛑 Botni To'xtatish";
-    const turboBtn  = s.turboMode ? "🚀 Turbo (O'chirish)" : '🚀 Turbo (Yoqish)';
     const tl = botSettings?.timeLimit || 30;
     return Markup.keyboard([
         ['💰 Pullik versiya','🆓 Bepul versiya'],
-        ['🏆 Haftalik musobaqa','🚀 Musobaqani start berish'],
-        ['📢 Musobaqa natijalari','👥 Musobaqani boshqarish'],
         ['📈 Bot statistikasi', statusBtn],
-        [turboBtn, `⏱ Vaqt: ${tl}s`],
+        [`⏱ Vaqt: ${tl}s`],
         ['🏛 Universitetlar','🎓 Yo\'nalishlar'],
         ['📡 Majburiy kanallar'],
         ['📖 Fanlar boshqaruvi','📅 Semestrlar'],
@@ -733,17 +725,13 @@ async function sendQuestion(ctx, isNew = false) {
         const wrongCount = (s.wrongs || []).length;
         // Umumiy reytingga faqat tayyor (admin) fanlar ta'sir qiladi; ulashilgan/shaxsiy testlar va xatolar — yo'q
         const countsForRating = study.countsForRating(s.currentSubject);
-        if (!s.isTurbo) {
-            if (countsForRating) updateGlobalScore(userId, s.userName, ctx.from.username||'Lichka yopiq', s.score, s.activeList?.length||0, wrongCount, s.currentSubject||null);
-            else { const dbT = getDb(); if (dbT.users[userId]) { dbT.users[userId].totalTests = (dbT.users[userId].totalTests||0) + 1; saveDb(dbT); } }
-            stats.testFinished();
-        }
+        if (countsForRating) updateGlobalScore(userId, s.userName, ctx.from.username||'Lichka yopiq', s.score, s.activeList?.length||0, wrongCount, s.currentSubject||null);
+        else { const dbT = getDb(); if (dbT.users[userId]) { dbT.users[userId].totalTests = (dbT.users[userId].totalTests||0) + 1; saveDb(dbT); } }
+        stats.testFinished();
         const total = s.activeList?.length || 1;
         const percent = ((s.score / total) * 100).toFixed(1);
-        let resultMsg = s.isTurbo
-            ? '🏁 <b>Turbo yodlash yakunlandi!</b>'
-            : `🏁 <b>Test yakunlandi, ${escapeHTML(s.userName)}!</b>\n\n✅ To'g'ri: <b>${s.score} ta</b>\n❌ Xato: <b>${(s.wrongs||[]).length} ta</b>\n📊 Natija: <b>${percent}%</b>\n_________________________\n\n`;
-        if (!s.isTurbo && s.wrongs?.length > 0) {
+        let resultMsg = `🏁 <b>Test yakunlandi, ${escapeHTML(s.userName)}!</b>\n\n✅ To'g'ri: <b>${s.score} ta</b>\n❌ Xato: <b>${(s.wrongs||[]).length} ta</b>\n📊 Natija: <b>${percent}%</b>\n_________________________\n\n`;
+        if (s.wrongs?.length > 0) {
             resultMsg += `⚠️ <b>Xatolar tahlili:</b>\n\n`;
             for (let i = 0; i < s.wrongs.length; i++) {
                 const x = s.wrongs[i];
@@ -751,8 +739,7 @@ async function sendQuestion(ctx, isNew = false) {
                 if ((resultMsg+block).length > 3900) { resultMsg += '...(qolgan xatolar sig\'madi)'; break; }
                 resultMsg += block;
             }
-        } else if (!s.isTurbo) resultMsg += '🌟 <b>Ajoyib! Hech qanday xato qilmadingiz!</b>';
-        s.isTurbo = false;
+        } else resultMsg += '🌟 <b>Ajoyib! Hech qanday xato qilmadingiz!</b>';
         const wrongsForRetry = [...(s.wrongs||[])];
         const nextRows = [];
         if (wrongsForRetry.length > 0) nextRows.push([Markup.button.callback('❌ Xatolardan qayta test','retry_wrongs')]);
@@ -784,15 +771,6 @@ async function sendQuestion(ctx, isNew = false) {
         }
     }
 
-    if (s.isTurbo) {
-        const turboTitle = (s.personalTestId && s.currentSubject === `ut_${s.personalTestId}`) ? '🧠 <b>YODLASH REJIMI</b>' : '🚀 <b>TURBO YODLASH</b>';
-        const turboText = `${turboTitle}\n📊 [${progress}]\n🔢 Savol: <b>${s.index+1}/${s.activeList.length}</b>\n_________________________\n\n❓ <b>${safe}</b>\n\n✅ <b>TO'G'RI JAVOB:</b>\n<code>${escapeHTML(qData.a)}</code>\n_________________________\n👇 Keyingi savol:`;
-        const turboBtn = Markup.inlineKeyboard([[Markup.button.callback('▶️ Keyingi savol','next_turbo_q')],[Markup.button.callback('🛑 To\'xtatish','stop_test')]]);
-        if (hasImage) return ctx.replyWithPhoto({source:imageSource},{caption:turboText,parse_mode:'HTML',...turboBtn});
-        try { return isNew ? ctx.replyWithHTML(turboText,turboBtn) : ctx.editMessageText(turboText,{parse_mode:'HTML',...turboBtn}); }
-        catch { return ctx.replyWithHTML(turboText,turboBtn); }
-    }
-
     const timeLimit = s.userTimeLimit || botSettings.timeLimit || 30;
     s.currentOptions = shuffle([...qData.options]);
     const labels = ['A','B','C','D','E','F'];
@@ -809,7 +787,7 @@ async function sendQuestion(ctx, isNew = false) {
         catch { await ctx.replyWithHTML(text,inlineBtn); }
     }
     timers[userId] = setTimeout(async () => {
-        if (ctx.session?.index === s.index && !ctx.session?.isTurbo) {
+        if (ctx.session?.index === s.index) {
             ctx.session.wrongs.push({...qData, userAnswer:'Vaqt tugadi ⏰'});
             ctx.session.index++;
             await ctx.replyWithHTML('⏰ <b>VAQT TUGADI!</b>').catch(()=>{});
@@ -828,96 +806,8 @@ function clearTourTimers(userId) {
     if (tourGlobalTimers[userId]) { clearTimeout(tourGlobalTimers[userId]); delete tourGlobalTimers[userId]; }
 }
 
-async function endTourByTimeout(userId, telegram) {
-    clearTourTimers(userId);
-    const db = getDb();
-    if (!db.users[userId]) return;
-    const score = db.users[userId].tourScore || 0;
-    db.users[userId].tourFinished = true;
-    saveDb(db);
-    try {
-        await telegram.sendMessage(userId,
-            `⏰ <b>MUSOBAQA VAQTI TUGADI!</b>\n\n👤 Ishtirokchi: <b>${escapeHTML(db.users[userId].name||'Foydalanuvchi')}</b>\n✅ To'g'ri javoblar: <b>${score} ta</b>\n\n🏆 Natijangiz saqlandi.`,
-            { parse_mode:'HTML' }
-        );
-    } catch {}
-}
 
-async function sendTourQuestion(ctx, isNew = false) {
-    const s = ctx.session;
-    const userId = ctx.from.id;
-    const db = getDb();
-    const tour = db.tournament;
-    if (timers[userId]) { clearTimeout(timers[userId]); delete timers[userId]; }
-    const isTimeOut = s.tourEndTime && Date.now() >= s.tourEndTime;
-    if (!tour || s.tourIndex >= tour.count || isTimeOut) {
-        clearTourTimers(userId);
-        const finalScore = s.tourScore || 0;
-        if (db.users[userId]) { db.users[userId].tourScore = finalScore; db.users[userId].tourFinished = true; saveDb(db); }
-        const title = isTimeOut ? '⏰ <b>Vaqtingiz tugadi!</b>' : '🏁 <b>Musobaqa yakunlandi!</b>';
-        const totalQ = tour?.count || s.tourIndex || 0;
-        const percent = totalQ > 0 ? ((finalScore/totalQ)*100).toFixed(1) : '0.0';
-        const resultMsg = `${title}\n\n${isTimeOut?'Ajratilgan umumiy vaqt yakunlandi.':'Barcha savollarga javob berdingiz.'}\n\n👤 Ishtirokchi: <b>${escapeHTML(s.userName||'Foydalanuvchi')}</b>\n✅ To'g'ri: <b>${finalScore} ta</b>\n📊 Natija: <b>${percent}%</b> (${finalScore}/${totalQ})\n\n🏆 Natijangiz saqlandi.`;
-        try { await ctx.deleteMessage(); } catch {}
-        await ctx.replyWithHTML(resultMsg);
-        return showSubjectMenu(ctx);
-    }
-    const remaining = Math.max(0, s.tourEndTime - Date.now());
-    const remMin = Math.floor(remaining/60000);
-    const remSec = Math.floor((remaining%60000)/1000);
-    const qData = tour.questions[s.tourIndex];
-    if (!qData) { s.tourIndex++; return sendTourQuestion(ctx, false); }
-    const progress = getProgressBar(s.tourIndex+1, tour.count);
-    s.currentOptions = shuffle([...qData.options]);
-    const labels = ['A','B','C','D'];
-    const perQSec = Math.min(30, Math.max(1, Math.ceil(remaining/1000)));
-    let text = `🏆 <b>MUSOBAQA REJIMI</b>\n⏱ <b>Umumiy vaqt: ${String(remMin).padStart(2,'0')}:${String(remSec).padStart(2,'0')} qoldi</b>\n📊 Progress: [${progress}]\n🔢 Savol: <b>${s.tourIndex+1}/${tour.count}</b>\n⌛️ Bu savol uchun: <b>${perQSec<30?perQSec+'s (!)':'30s'}</b>\n_________________________\n\n❓ <b>${escapeHTML(qData.q)}</b>\n\n`;
-    s.currentOptions.forEach((opt, i) => { text += `<b>${labels[i]})</b> ${escapeHTML(opt)}\n\n`; });
-    const inlineBtn = Markup.inlineKeyboard([
-        s.currentOptions.map((_,i) => Markup.button.callback(['🔵','🟢','🟡','🔴'][i]+' '+labels[i],`tourans_${i}`)),
-        [Markup.button.callback('🛑 Chiqish','stop_tour')],
-    ]);
-    try { isNew ? await ctx.replyWithHTML(text,inlineBtn) : await ctx.editMessageText(text,{parse_mode:'HTML',...inlineBtn}); }
-    catch { await ctx.replyWithHTML(text,inlineBtn); }
-    const questionTimeout = Math.min(30000, remaining);
-    if (questionTimeout <= 0) { s.tourIndex = tour.count; return sendTourQuestion(ctx, false); }
-    timers[userId] = setTimeout(async () => {
-        if (ctx.session?.tourIndex === s.tourIndex) {
-            if (ctx.session.tourEndTime && Date.now() >= ctx.session.tourEndTime) ctx.session.tourIndex = tour.count;
-            else ctx.session.tourIndex++;
-            sendTourQuestion(ctx, false);
-        }
-    }, questionTimeout);
-}
 
-async function finalizeTournament(ctx) {
-    const db = getDb();
-    const tour = db.tournament;
-    if (!tour?.participants?.length) return ctx.reply("❌ Ishtirokchilar ro'yxati bo'sh.");
-    const leaderboard = tour.participants
-        .map(id => { const u = db.users[id]; return u ? {id, name:u.name||'Foydalanuvchi', score:u.tourScore||0} : null; })
-        .filter(Boolean).sort((a,b) => b.score - a.score);
-    if (!leaderboard.length) return ctx.reply('❌ Natijalar hisoblanmadi.');
-    const medals = ['🥇','🥈','🥉'];
-    let rankingMsg = `🏆 <b>MUSOBAQA NATIJALARI</b>\n📅 Sana: ${tour.date||'---'}\n_________________________\n\n`;
-    leaderboard.slice(0,10).forEach((u,i) => { rankingMsg += `${medals[i]||`${i+1}.`} <b>${escapeHTML(u.name)}</b> — ${u.score} ball\n`; });
-    const winner = leaderboard[0];
-    if (winner?.score > 0) await ctx.telegram.sendMessage(winner.id,"🥳 <b>TABRIKLAYMIZ!</b>\n\nSiz 1-o'rinni egalladingiz! 🏆",{parse_mode:'HTML'}).catch(()=>{});
-    const chunkSize = 20;
-    for (let i = 0; i < tour.participants.length; i += chunkSize) {
-        const chunk = tour.participants.slice(i, i+chunkSize);
-        await Promise.allSettled(chunk.map(async uid => {
-            try {
-                await ctx.telegram.sendMessage(uid, rankingMsg, {parse_mode:'HTML'});
-                await ctx.telegram.sendMessage(uid,"🏁 Musobaqa yakunlandi. Asosiy menyudasiz:",{...Markup.keyboard([['📝 Akademik yozuv','📜 Tarix'],['➕ Matematika','📊 Reyting'],['👤 Profil']]).resize()});
-            } catch {}
-        }));
-        if (i+chunkSize < tour.participants.length) await new Promise(r => setTimeout(r,1000));
-    }
-    db.tournament.isActive = false;
-    saveDb(db);
-    return ctx.replyWithHTML(`✅ Natijalar ${tour.participants.length} ta foydalanuvchiga yuborildi!\n\n${rankingMsg}`);
-}
 
 // ============================================================
 // MIDDLEWARLAR
@@ -1036,13 +926,8 @@ function linkBuiltin(uid) {
 }
 
 // Tugatgan test/takrorlashdan keyin: kanal obunasi bir marta eslatiladi
-function extraMenuRows(ctx) {
-    const db = getDb();
-    const u = db.users[ctx.from.id] || {};
-    const rows = [];
-    if (db.tournament?.isActive && !u.tourFinished) rows.push(['🏆 Xalqaro test musobaqa']);
-    if (db.settings?.turboMode) rows.push(['🚀 TURBO YODLASH']);
-    return rows;
+function extraMenuRows() {
+    return [];
 }
 
 // Ro'yxatdan o'tish tugaganda: statistika, eslatma, referral bonusi
@@ -1192,7 +1077,6 @@ bot.action('next_q', async (ctx) => {
     return sendQuestion(ctx, !!ctx.callbackQuery.message?.photo);
 });
 
-bot.action('next_turbo_q', async (ctx) => { if (ctx.session?.isTurbo) { ctx.session.index++; return sendQuestion(ctx, true); } await ctx.answerCbQuery(); });
 bot.action('stop_test', (ctx) => { if (timers[ctx.from.id]) clearTimeout(timers[ctx.from.id]); ctx.session.index = 999; return showSubjectMenu(ctx); });
 
 bot.action('report_q', async (ctx) => {
@@ -1302,31 +1186,6 @@ bot.action(/^reject_vip_(\d+)$/, async (ctx) => {
     return ctx.editMessageCaption(`❌ To'lov rad etildi. Foydalanuvchiga ogohlantirish yuborildi (${out.fakeCount}/3).`).catch(()=>{});
 });
 
-bot.action('confirm_tour', async (ctx) => {
-    if (!isAdmin(ctx.from.id)) return ctx.answerCbQuery("Ruxsat yo'q!");
-    const db = getDb();
-    const s = ctx.session;
-    if (tourDeadlineTimer) { clearTimeout(tourDeadlineTimer); tourDeadlineTimer = null; }
-    Object.keys(db.users).forEach(id => { db.users[id].tourScore = 0; db.users[id].tourFinished = false; });
-    db.tournament = { isActive:true, started:false, startedAt:null, deadlineTime:null, date:s.tourDate, time:s.tourTime, count:parseInt(s.tourCount), participants:[], questions:prepareTournamentQuestions(parseInt(s.tourCount)) };
-    saveDb(db);
-    await ctx.answerCbQuery("✅ Musobaqa e'lon qilindi!");
-    await ctx.editMessageText(`✅ <b>Musobaqa e'lon qilindi!</b>\n\n📅 ${s.tourDate}\n🕒 ${s.tourTime}\n📝 ${s.tourCount} ta savol\n\nFoydalanuvchilarga xabar yuborilmoqda...`,{parse_mode:'HTML'});
-    for (const uid of Object.keys(db.users)) {
-        await ctx.telegram.sendMessage(uid,`📣 <b>YANGI MUSOBAQA!</b>\n\n📅 Sana: <b>${s.tourDate}</b>\n🕒 Vaqt: <b>${s.tourTime}</b>\n📝 Savollar: <b>${s.tourCount} ta</b>\n\nQatnashish uchun tugmani bosing:`,{parse_mode:'HTML',...Markup.keyboard([["🏆 Musobaqaga o'tish"]]).resize()}).catch(()=>{});
-    }
-    s.adminStep = null;
-    await ctx.reply('🛠 Admin Panel', adminMainKeyboard(getDb()));
-});
-bot.action('reject_tour', async (ctx) => {
-    if (!isAdmin(ctx.from.id)) return ctx.answerCbQuery("Ruxsat yo'q!");
-    const db = getDb();
-    if (db.tournament) { db.tournament.isActive = false; db.tournament.participants = []; saveDb(db); }
-    ctx.session.adminStep = null;
-    await ctx.answerCbQuery('Musobaqa bekor qilindi');
-    await ctx.editMessageText("❌ <b>Musobaqa yaratish bekor qilindi.</b>",{parse_mode:'HTML'});
-    return ctx.reply('🛠 Admin Panel', adminMainKeyboard(getDb()));
-});
 bot.action('confirm_block', async (ctx) => {
     if (!isAdmin(ctx.from.id)) return ctx.answerCbQuery("Ruxsat yo'q!");
     const s = ctx.session;
@@ -1356,70 +1215,9 @@ bot.action('cancel_block', async (ctx) => {
     await ctx.editMessageText('❌ Bloklash bekor qilindi.');
     return ctx.reply('🛠 Admin Panel', adminMainKeyboard(getDb()));
 });
-bot.action('join_tour', async (ctx) => {
-    const db = getDb();
-    const userId = ctx.from.id;
-    const tour = db.tournament;
-    if (!tour?.isActive) return ctx.answerCbQuery('❌ Musobaqa yakunlangan yoki faol emas.');
-    if (tour.participants.includes(userId)) return ctx.answerCbQuery("✅ Siz allaqachon ro'yxatdan o'tgansiz!");
-    db.tournament.participants.push(userId);
-    saveDb(db);
-    return ctx.editMessageText(`🎉 <b>Muvaffaqiyatli ro'yxatdan o'tdingiz!</b>\n\nMusobaqa boshlanish vaqti: <b>${tour.time}</b>.\n🚀 Tayyor turing!`,{parse_mode:'HTML'});
-});
-bot.action('cancel_join', async (ctx) => ctx.editMessageText("❌ Musobaqada qatnashish rad etildi."));
 bot.action('back_to_main', async (ctx) => { try { await ctx.deleteMessage(); } catch {} return showSubjectMenu(ctx); });
 
-bot.action(/^tourans_(\d+)$/, async (ctx) => {
-    const s = ctx.session;
-    const db = getDb();
-    const tour = db.tournament;
-    const userId = ctx.from.id;
-    if (!s || s.tourIndex === undefined || !tour) return ctx.answerCbQuery('❌ Sessiya topilmadi.');
-    if (s.tourEndTime && Date.now() >= s.tourEndTime) {
-        clearTourTimers(userId);
-        await ctx.answerCbQuery('⏰ Musobaqa vaqti tugadi!', {show_alert:true});
-        s.tourIndex = tour.count;
-        return sendTourQuestion(ctx, false);
-    }
-    if (db.users[userId]?.tourFinished) return ctx.answerCbQuery('✅ Musobaqa yakunlangan.');
-    if (timers[userId]) { clearTimeout(timers[userId]); delete timers[userId]; }
-    const choiceIdx = parseInt(ctx.match[1]);
-    const currentQ = tour.questions[s.tourIndex];
-    if (!currentQ || !s.currentOptions) return ctx.answerCbQuery();
-    const userAnswer = s.currentOptions[choiceIdx];
-    if (userAnswer === currentQ.a) { s.tourScore = (s.tourScore||0)+1; await ctx.answerCbQuery("✅ To'g'ri!"); }
-    else await ctx.answerCbQuery("❌ Noto'g'ri!");
-    s.tourIndex++;
-    if (db.users[userId]) { db.users[userId].tourScore = s.tourScore; if (s.tourIndex >= tour.count) db.users[userId].tourFinished = true; saveDb(db); }
-    return sendTourQuestion(ctx, false);
-});
 
-bot.action('start_actual_tour', async (ctx) => {
-    const s = ctx.session;
-    const db = getDb();
-    const tour = db.tournament;
-    const userId = ctx.from.id;
-    if (!tour?.isActive) return ctx.answerCbQuery('❌ Musobaqa yakunlangan.',{show_alert:true});
-    if (!tour.participants.includes(userId)) return ctx.answerCbQuery("❌ Siz ro'yxatdan o'tmagansiz!",{show_alert:true});
-    if (db.users[userId]?.tourFinished) return ctx.answerCbQuery("✅ Siz bu musobaqani yechib bo'lgansiz!",{show_alert:true});
-    const deadlineTime = tour.deadlineTime || (Date.now() + tour.count * 30 * 1000);
-    const remaining = deadlineTime - Date.now();
-    if (remaining <= 2000) return ctx.answerCbQuery('⏰ Musobaqa vaqti tugab ketdi!',{show_alert:true});
-    s.tourIndex = 0; s.tourScore = 0;
-    s.userName = db.users[userId]?.name || ctx.from.first_name;
-    s.tourEndTime = deadlineTime;
-    clearTourTimers(userId);
-    tourGlobalTimers[userId] = setTimeout(async () => {
-        if (!db.users[userId]?.tourFinished) { ctx.session.tourIndex = tour.count; await endTourByTimeout(userId, ctx.telegram); }
-    }, remaining + 1000);
-    await ctx.answerCbQuery('🚀 Musobaqa boshlandi! Omad!');
-    try { await ctx.deleteMessage(); } catch {}
-    const remMin = Math.floor(remaining/60000);
-    const remSec = Math.floor((remaining%60000)/1000);
-    const timeStr = remMin > 0 ? (remSec > 0 ? `${remMin} daqiqa ${remSec} soniya` : `${remMin} daqiqa`) : `${remSec} soniya`;
-    await ctx.replyWithHTML(`🚀 <b>Musobaqa boshlandi!</b>\n\n📝 Jami savollar: <b>${tour.count} ta</b>\n⏱ Qolgan vaqt: <b>${timeStr}</b>\n⌛️ Har bir savol uchun: <b>30 soniya</b>\n\n💡 Vaqt tugaganda musobaqa avtomatik yakunlanadi!`);
-    return sendTourQuestion(ctx, true);
-});
 bot.action('stop_tour', async (ctx) => { clearTourTimers(ctx.from.id); try { await ctx.deleteMessage(); } catch {} return showSubjectMenu(ctx); });
 bot.action('confirm_clear_rank', async (ctx) => {
     if (!isAdmin(ctx.from.id)) return ctx.answerCbQuery("Ruxsat yoq!");
@@ -1470,20 +1268,15 @@ bot.action('confirm_full_restart', async (ctx) => {
     if (!isAdmin(ctx.from.id)) return ctx.answerCbQuery("Ruxsat yo'q!");
     try {
         const db = getDb();
-        Object.keys(db.users).forEach(id => { db.users[id].score = 0; db.users[id].totalTests = 0; db.users[id].tourScore = 0; db.users[id].tourFinished = false; });
+        Object.keys(db.users).forEach(id => { db.users[id].score = 0; db.users[id].totalTests = 0; });
         if (!db.settings) db.settings = {};
-        db.settings.isMaintenance = false; db.settings.turboMode = false;
+        db.settings.isMaintenance = false;
         saveDb(db);
         await ctx.editMessageText('✅ Ballar va statistika tozalandi!');
         await ctx.reply('✅ Tizim yangilandi.', adminMainKeyboard(getDb()));
     } catch (err) { console.error('[Restart]', err.message); await ctx.reply('❌ Xatolik yuz berdi.'); }
 });
 bot.action('cancel_restart', (ctx) => { ctx.deleteMessage().catch(()=>{}); ctx.reply('Bekor qilindi.'); });
-bot.action('announce_results', async (ctx) => {
-    if (!isAdmin(ctx.from.id)) return ctx.answerCbQuery("Ruxsat yo'q!");
-    try { await ctx.editMessageText('🔄 Natijalar hisoblanmoqda...'); await finalizeTournament(ctx); await ctx.answerCbQuery('✅ Jarayon yakunlandi!'); }
-    catch (err) { console.error('[Results]', err.message); await ctx.reply('❌ Natijalarni yuborishda xatolik.'); }
-});
 bot.action('cancel_action', (ctx) => ctx.deleteMessage().catch(()=>{}));
 bot.action('fake_score_self', async (ctx) => {
     if (!isAdmin(ctx.from.id)) return ctx.answerCbQuery("Ruxsat yo'q!");
@@ -1503,45 +1296,6 @@ bot.action('cancel_fake_score', async (ctx) => {
     await ctx.answerCbQuery('Bekor qilindi');
     await ctx.editMessageText("❌ Sohta ball qo'shish bekor qilindi.");
     return ctx.reply('🛠 Admin Panel', adminMainKeyboard(getDb()));
-});
-bot.action('tour_add_all', async (ctx) => {
-    if (!isAdmin(ctx.from.id)) return ctx.answerCbQuery("Ruxsat yo'q!");
-    const db = getDb();
-    const tour = db.tournament;
-    if (!tour?.isActive) return ctx.answerCbQuery('❌ Musobaqa faol emas!', {show_alert:true});
-    await ctx.answerCbQuery('⏳ Qo\'shilmoqda...');
-    const allIds = Object.keys(db.users).map(id => parseInt(id)).filter(id => !isNaN(id));
-    let added = 0, notified = 0;
-    for (const uid of allIds) {
-        if (!tour.participants.includes(uid)) { tour.participants.push(uid); added++; }
-        try { await bot.telegram.sendMessage(uid,`🏆 <b>MUSOBAQAGA QO'SHILDINGIZ!</b>\n\n📅 ${tour.date||'—'}\n🕒 ${tour.time||'—'}\n📝 ${tour.count||'—'} ta savol\n\n✅ Boshlanish vaqtida xabar keladi!`,{parse_mode:'HTML'}); notified++; } catch {}
-    }
-    db.tournament = tour; saveDb(db);
-    await ctx.editMessageText(`✅ <b>Muvaffaqiyatli!</b>\n\n👥 Jami: ${allIds.length} ta\n➕ Yangi qo'shildi: ${added} ta\n📨 Xabar oldi: ${notified} ta`,{parse_mode:'HTML'});
-    return ctx.reply('🛠 Admin Panel', adminMainKeyboard(getDb()));
-});
-bot.action('tour_add_vip', async (ctx) => {
-    if (!isAdmin(ctx.from.id)) return ctx.answerCbQuery("Ruxsat yo'q!");
-    const db = getDb();
-    const tour = db.tournament;
-    if (!tour?.isActive) return ctx.answerCbQuery('❌ Musobaqa faol emas!', {show_alert:true});
-    await ctx.answerCbQuery('⏳ VIP foydalanuvchilar qo\'shilmoqda...');
-    const vipIds = Object.entries(db.users).filter(([id,u]) => u.isVip||vipUsers.includes(parseInt(id))).map(([id]) => parseInt(id));
-    if (!vipIds.length) return ctx.editMessageText('❌ VIP foydalanuvchilar topilmadi.',{parse_mode:'HTML'});
-    let added = 0, notified = 0;
-    for (const uid of vipIds) {
-        if (!tour.participants.includes(uid)) { tour.participants.push(uid); added++; }
-        try { await bot.telegram.sendMessage(uid,`💎 <b>VIP SIFATIDA MUSOBAQAGA QO'SHILDINGIZ!</b>\n\n📅 ${tour.date||'—'} · 🕒 ${tour.time||'—'}\n📝 ${tour.count||'—'} ta savol`,{parse_mode:'HTML'}); notified++; } catch {}
-    }
-    db.tournament = tour; saveDb(db);
-    await ctx.editMessageText(`✅ <b>VIP foydalanuvchilar qo'shildi!</b>\n\n💎 VIP soni: ${vipIds.length}\n➕ Yangi: ${added}\n📨 Xabar: ${notified}`,{parse_mode:'HTML'});
-    return ctx.reply('🛠 Admin Panel', adminMainKeyboard(getDb()));
-});
-bot.action('tour_add_one', async (ctx) => {
-    if (!isAdmin(ctx.from.id)) return ctx.answerCbQuery("Ruxsat yo'q!");
-    ctx.session.adminStep = 'wait_tour_add_id';
-    await ctx.answerCbQuery();
-    await ctx.editMessageText("🔍 Musobaqaga qo'shmoqchi bo'lgan foydalanuvchining Telegram ID sini kiriting:",{parse_mode:'HTML'});
 });
 
 // ============================================================
@@ -1601,7 +1355,7 @@ async function runQuiz(ctx, key, list) {
     if (timers[userId]) clearTimeout(timers[userId]);
     const user = getDb().users[userId];
     s.userName = (user?.name && isValidName(user.name)) ? user.name : (ctx.from.first_name || 'Talaba');
-    s.isTurbo = false;
+
     s.currentSubject = key;
     s.personalTestId = key.startsWith('ut_') ? key.slice(3) : null;
     s.activeList = list; s.index = 0; s.score = 0; s.wrongs = [];
@@ -1612,7 +1366,7 @@ async function runQuiz(ctx, key, list) {
 async function startBuiltinTest(ctx, key, mode) {
     const s = ctx.session;
     const userId = ctx.from.id;
-    s.isTurbo = false;
+
     s.currentSubject = key;
     s.personalTestId = null;
     if (isBotPaidMode && !vipUsers.includes(userId) && !isAdmin(userId)) return ctx.reply("⚠️ Bot hozirda pullik rejimda.", Markup.inlineKeyboard([[Markup.button.callback('💎 VIP sotib olish ✨','buy_vip')]]));
@@ -1635,7 +1389,7 @@ async function startBuiltinTest(ctx, key, mode) {
             const cfg2 = getConfig();
             const priceStr = (cfg2.vipPrice || 10000).toLocaleString('uz-UZ');
             return ctx.replyWithHTML(
-                `⛔ <b>Kunlik limit tugadi!</b>\n\n📊 Siz bugun <b>${DAILY_LIMIT} ta</b> test yechdingiz.\n\n💎 <b>VIP a'zo</b> bo'lsangiz — <b>cheksiz</b> test yechishingiz mumkin!\n\n✅ VIP afzalliklari:\n• Cheksiz test\n• Javob izohlari\n• Musobaqalarda ustunlik`,
+                `⛔ <b>Kunlik limit tugadi!</b>\n\n📊 Siz bugun <b>${DAILY_LIMIT} ta</b> test yechdingiz.\n\n💎 <b>VIP a'zo</b> bo'lsangiz — <b>cheksiz</b> test yechishingiz mumkin!\n\n✅ VIP afzalliklari:\n• Cheksiz test\n• Javob izohlari`,
                 Markup.inlineKeyboard([[Markup.button.callback(`💎 VIP sotib olish (${priceStr} so'm)`,'buy_vip')]])
             );
         }
@@ -1661,7 +1415,6 @@ async function startBuiltinTest(ctx, key, mode) {
 }
 
 bot.hears('📊 Reyting', async (ctx) => ctx.replyWithHTML(getLeaderboard(ctx.from.id)));
-bot.hears('🚀 TURBO YODLASH', (ctx) => study.showSubjects(ctx));
 bot.hears(['👤 Profil','👤 Profilim'], async (ctx) => showProfile(ctx));
 bot.hears(['⬅️ Orqaga (Fanlar)'], (ctx) => showSubjectMenu(ctx));
 bot.hears('⚙️ Sozlamalar', (ctx) => ctx.reply('Sozlamalar:', Markup.keyboard([["📝 Ismni o'zgartirish"],["🎓 Yo'nalishni qayta tanlash"],['⬅️ Orqaga (Fanlar)']]).resize()));
@@ -1704,13 +1457,6 @@ bot.hears(["🛑 Botni To'xtatish",'🟢 Botni Yoqish'], async (ctx) => {
     db.settings.isMaintenance = ctx.message.text.includes("To'xtatish"); saveDb(db);
     return ctx.reply(db.settings.isMaintenance ? "🔴 Bot hamma uchun to'xtatildi!" : '🟢 Bot qayta yoqildi!', adminMainKeyboard(db));
 });
-bot.hears(['🚀 Turbo (Yoqish)',"🚀 Turbo (O'chirish)"], async (ctx) => {
-    if (!isAdmin(ctx.from.id)) return;
-    const db = getDb(); if(!db.settings) db.settings={};
-    db.settings.turboMode = ctx.message.text.includes('Yoqish'); saveDb(db);
-    await ctx.reply(db.settings.turboMode ? '🚀 TURBO REJIM YOQILDI!' : "🚀 Turbo rejim o'chirildi.");
-    return ctx.reply('🛠 Admin Panel', adminMainKeyboard(db));
-});
 bot.hears("🎭 Sohta ball qo'shish", async (ctx) => {
     if (!isAdmin(ctx.from.id)) return;
     return ctx.replyWithHTML(`🎭 <b>SOHTA BALL QO'SHISH</b>\n\nKimga ball qo'shmoqchisiz?`, Markup.inlineKeyboard([
@@ -1718,63 +1464,6 @@ bot.hears("🎭 Sohta ball qo'shish", async (ctx) => {
         [Markup.button.callback('🔵 Boshqa foydalanuvchiga','fake_score_other')],
         [Markup.button.callback('🔴 Bekor qilish','cancel_fake_score')],
     ]));
-});
-bot.hears('👥 Musobaqani boshqarish', async (ctx) => {
-    if (!isAdmin(ctx.from.id)) return;
-    const db = getDb();
-    const tour = db.tournament;
-    if (!tour?.isActive) return ctx.replyWithHTML(`👥 <b>MUSOBAQANI BOSHQARISH</b>\n\n❌ Hozircha faol musobaqa yo'q.`, adminMainKeyboard(db));
-    const totalUsers = Object.keys(db.users).length;
-    const joined = tour.participants?.length || 0;
-    const vipCount = Object.values(db.users).filter(u => u.isVip || vipUsers.includes(parseInt(u.id||0))).length;
-    return ctx.replyWithHTML(`👥 <b>MUSOBAQANI BOSHQARISH</b>\n\n📅 ${tour.date||'—'}\n🕒 ${tour.time||'—'}\n📝 ${tour.count||'—'} ta savol\n_________________________\n\n👥 Jami: <b>${totalUsers} ta</b>\n✅ Qo'shilganlar: <b>${joined} ta</b>\n💎 VIP: <b>${vipCount} ta</b>\n\nKimni qo'shmoqchisiz?`,
-        Markup.inlineKeyboard([
-            [Markup.button.callback(`👥 Barcha foydalanuvchilar (${totalUsers} ta)`,'tour_add_all')],
-            [Markup.button.callback(`💎 Faqat VIP (${vipCount} ta)`,'tour_add_vip')],
-            [Markup.button.callback("🔍 Bitta ID bo'yicha",'tour_add_one')],
-            [Markup.button.callback('🔴 Bekor qilish','cancel_action')],
-        ])
-    );
-});
-bot.hears('🟢 Yoqish', (ctx) => { if(!isAdmin(ctx.from.id))return; const db=getDb(); if(!db.tournament) db.tournament={isActive:false,participants:[],results:{}}; db.tournament.isActive=true; db.tournament.results={}; saveDb(db); return ctx.reply("✅ Musobaqa rejimi yoqildi!"); });
-bot.hears("🔴 O'chirish", (ctx) => { if(!isAdmin(ctx.from.id))return; const db=getDb(); if(db.tournament){db.tournament.isActive=false;saveDb(db);} return ctx.reply("🛑 Musobaqa o'chirildi."); });
-bot.hears('📢 Musobaqa natijalari', async (ctx) => {
-    if (!isAdmin(ctx.from.id)) return;
-    return ctx.reply("Natijalarni hisoblab e'lon qilishni tasdiqlaysizmi?", Markup.inlineKeyboard([[Markup.button.callback('🟢 Tasdiqlash va e\'lon qilish','announce_results')],[Markup.button.callback('🔴 Bekor qilish','cancel_action')]]));
-});
-bot.hears('🚀 Musobaqani start berish', async (ctx) => {
-    if (!isAdmin(ctx.from.id)) return;
-    const db = getDb();
-    const tour = db.tournament;
-    if (!tour?.isActive) return ctx.reply("❌ Faol musobaqa belgilanmagan!");
-    if (!tour.participants.length) return ctx.reply("❌ Musobaqada hech kim ro'yxatdan o'tmagan.");
-    let sent = 0;
-    for (const uid of tour.participants) {
-        try { await ctx.telegram.sendMessage(uid,'🔔 <b>MUSOBAQA BOSHLANDI!</b>\n\nAdmin tomonidan start berildi. Pastdagi tugmani bosing:',{parse_mode:'HTML',...Markup.inlineKeyboard([[Markup.button.callback('🏁 TESTNI BOSHLASH ▶️','start_actual_tour')]])}); sent++; } catch {}
-    }
-    return ctx.reply(`🚀 Musobaqa ${sent} ta ishtirokchiga yuborildi!`);
-});
-bot.hears('🏆 Xalqaro test musobaqa', async (ctx) => {
-    const db = getDb();
-    const tour = db.tournament;
-    const userId = ctx.from.id;
-    if (!tour?.isActive) return ctx.reply("❌ Hozircha faol musobaqa yo'q. Admin e'lonini kuting.");
-    const totalSec = tour.count * 30;
-    const [sh,sm] = tour.time.split(':').map(Number);
-    let endMin = sm + Math.floor(totalSec/60);
-    const endHour = (sh + Math.floor(endMin/60)) % 24; endMin = endMin % 60;
-    const endTimeStr = `${String(endHour).padStart(2,'0')}:${String(endMin).padStart(2,'0')}`;
-    const durationStr = totalSec >= 60 ? `${Math.floor(totalSec/60)} daqiqa` : `${totalSec} soniya`;
-    const isJoined = tour.participants.includes(userId);
-    const info = `🏆 <b>XALQARO TEST MUSOBAQA</b>\n\n📅 <b>Sana:</b> ${tour.date}\n🕒 <b>Boshlanish:</b> ${tour.time}\n🏁 <b>Tugash (taxm.):</b> ${endTimeStr}\n⏱ <b>Davomiylik:</b> ${durationStr}\n📝 <b>Savollar:</b> ${tour.count} ta\n_________________________\n`;
-    if (isJoined) return ctx.replyWithHTML(`${info}\n✅ <b>Siz ro'yxatdansiz!</b>\n🚀 Musobaqa vaqtida xabar keladi.`);
-    return ctx.replyWithHTML(`${info}\nMusobaqada qatnashishni tasdiqlaysizmi?`, Markup.inlineKeyboard([[Markup.button.callback('🟢 Qo\'shilish','join_tour'),Markup.button.callback('🔴 Rad etish','cancel_join')]]));
-});
-bot.hears("🏆 Musobaqaga o'tish", async (ctx) => {
-    const db = getDb();
-    const tour = db.tournament;
-    if (!tour?.isActive) return showSubjectMenu(ctx);
-    return ctx.replyWithHTML(`🏆 <b>Musobaqa rejasi</b>\n\n📅 Sana: ${tour.date}\n🕒 Vaqt: ${tour.time}\n📝 Savollar: ${tour.count} ta\n\nRo'yxatdan o'tish uchun:`, Markup.inlineKeyboard([[Markup.button.callback('🟢 Ro\'yxatdan o\'tish','join_tour')],[Markup.button.callback('⬅️ Orqaga','back_to_main')]]));
 });
 bot.hears('🧹 Reytingni tozalash', (ctx) => {
     if (!isAdmin(ctx.from.id)) return;
@@ -1936,7 +1625,6 @@ bot.hears('❌ VIP dan chiqarish', async (ctx) => {
     return ctx.replyWithHTML(text, Markup.keyboard([['🚫 Bekor qilish']]).resize());
 });
 bot.hears("🗑 Foydalanuvchini o'chirish", (ctx) => { if(!isAdmin(ctx.from.id))return; ctx.session.adminStep='wait_delete_id'; return ctx.reply("🗑 O'chirmoqchi bo'lgan foydalanuvchining ID raqamini kiriting:"); });
-bot.hears('🏆 Haftalik musobaqa', (ctx) => { if(!isAdmin(ctx.from.id))return; ctx.session.adminStep='wait_tour_date'; return ctx.reply("📅 Musobaqa sanasini kiriting (masalan: 09.03.2026):", Markup.keyboard([['🚫 Bekor qilish']]).resize()); });
 
 // ─── ADMIN: UNIVERSITETLAR ──────────────────────────────────
 bot.hears('🏛 Universitetlar', async (ctx) => {
@@ -2390,9 +2078,8 @@ const adminPanel = require('./lib/adminPanel')({
     getPaidMode: () => isBotPaidMode, setPaidMode: (v) => { isBotPaidMode = !!v; },
     getSubjects: () => SUBJECTS, getRequiredChannels, saveRequiredChannels, parseChannelInput,
     getWebUsers, saveWebUsers, getWebScores, saveWebScores,
-    prepareTournamentQuestions, finalizeTournament,
-    clearTourDeadline: () => { if (tourDeadlineTimer) { clearTimeout(tourDeadlineTimer); tourDeadlineTimer = null; } },
-    userTests: uploadFeature.store, stats, readJSON, writeJSON, payments, onboarding, library, leaderboard, userbot,
+    userTests: uploadFeature.store, stats, readJSON, writeJSON, payments, onboarding, library, leaderboard, userbot, bank,
+    aiQueue: { status: () => uploadFeature.queueStatus(), run: () => uploadFeature.runQueueNow() },
     LIMITS: uploadFeature.LIMITS, LIMIT_KEYS: uploadFeature.LIMIT_KEYS,
     semesterForKurs,
 });
@@ -2403,7 +2090,7 @@ app.use('/api/panel', adminPanel.router);
 //  • Admin amallari: admin panel sessiyasi (Authorization: Bearer <token>) talab qilinadi
 //  • Web foydalanuvchi: kirishda X-Web-Token beriladi; o'z akkauntini o'zgartirish uchun shart
 // ============================================================
-const ADMIN_API = ['/api/admin', '/api/reject', '/api/tournament/add-all', '/api/tournament/add-user', '/api/notify-non-vip', '/api/challenge/create'];
+const ADMIN_API = ['/api/admin', '/api/notify-non-vip', '/api/challenge/create'];
 const bearer = (req) => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
 const isAdminReq = (req) => !!adminPanel.sessionAdmin(bearer(req));
 app.use(ADMIN_API, (req, res, next) => {
@@ -2918,11 +2605,7 @@ bot.on(['text','photo','video','animation','document'], async (ctx, next) => {
         }
         return ctx.reply('Admin Panel', adminMainKeyboard(getDb()));
     }
-    // Admin — musobaqa steps
     if (isAdmin(userId)) {
-        if (s.adminStep === 'wait_tour_date') { if(msgText==='🚫 Bekor qilish'){s.adminStep=null;return ctx.reply('Bekor qilindi.');} s.tourDate=msgText; s.adminStep='wait_tour_time'; return ctx.reply('🕒 Musobaqa boshlanish soatini kiriting (masalan: 15:00):'); }
-        if (s.adminStep === 'wait_tour_time') { s.tourTime=msgText; s.adminStep='wait_tour_count'; return ctx.reply('📝 Jami testlar sonini kiriting (masalan: 50):'); }
-        if (s.adminStep === 'wait_tour_count') { if(isNaN(msgText))return ctx.reply('❌ Faqat raqam kiriting:'); s.tourCount=msgText; s.adminStep=null; return ctx.replyWithHTML(`🏆 <b>Yangi musobaqa tafsilotlari:</b>\n\n📅 ${s.tourDate}\n🕒 ${s.tourTime}\n📝 ${s.tourCount} ta\n\nTasdiqlaysizmi?`, Markup.inlineKeyboard([[Markup.button.callback('🟢 Tasdiqlash','confirm_tour'),Markup.button.callback('🔴 Rad etish','reject_tour')]])); }
         if (s.adminStep === 'wait_unvip_id') {
             if (msgText === '🚫 Bekor qilish') { s.adminStep = null; return ctx.reply('Bekor qilindi.', adminMainKeyboard(getDb())); }
             const unvipId = parseInt(msgText);
@@ -3173,19 +2856,6 @@ bot.on(['text','photo','video','animation','document'], async (ctx, next) => {
                     ? user0.name
                     : (ctx.from.first_name || 'Talaba');
 
-                // TURBO
-                if (s.isTurbo) {
-
-                    s.activeList = shuffle([
-                        ...SUBJECTS[finalKey].questions
-                    ]);
-
-                    s.index = 0;
-                    s.score = 0;
-                    s.wrongs = [];
-
-                    return sendQuestion(ctx, true);
-                }
 
                 // ODDIY TEST
                 return ctx.reply(
@@ -3344,42 +3014,6 @@ bot.on(['text','photo','video','animation','document'], async (ctx, next) => {
 // ============================================================
 // CRON — MUSOBAQA GLOBAL DEADLINE
 // ============================================================
-let tourDeadlineTimer = null;
-function scheduleTourDeadline(deadlineMs) {
-    if (tourDeadlineTimer) { clearTimeout(tourDeadlineTimer); tourDeadlineTimer = null; }
-    const remaining = deadlineMs - Date.now();
-    if (remaining <= 0) { setImmediate(() => forceFinishAllParticipants()); return; }
-    console.log(`⏰ Deadline taymer: ${Math.round(remaining/1000)}s qoldi`);
-    tourDeadlineTimer = setTimeout(() => forceFinishAllParticipants(), remaining);
-}
-async function forceFinishAllParticipants() {
-    if (tourDeadlineTimer) { clearTimeout(tourDeadlineTimer); tourDeadlineTimer = null; }
-    const db = getDb();
-    const tour = db.tournament;
-    if (!tour) return;
-    const parts = tour.participants || [];
-    let finished = 0;
-    const chunkSize = 20;
-    for (let i = 0; i < parts.length; i += chunkSize) {
-        const chunk = parts.slice(i, i+chunkSize);
-        await Promise.allSettled(chunk.map(async (uid) => {
-            if (!db.users[uid]) return;
-            const alreadyDone = db.users[uid].tourFinished;
-            const score = db.users[uid].tourScore || 0;
-            if (!alreadyDone) { db.users[uid].tourFinished = true; finished++; }
-            try {
-                await bot.telegram.sendMessage(uid,
-                    `⏰ <b>MUSOBAQA VAQTI TUGADI!</b>\n\n📅 ${tour.date||'—'}\n👤 Sizning natijangiz: <b>${score} ball</b>\n${alreadyDone?'✅ Siz testni o\'z vaqtida yakunlagansiz.':'⚠️ Vaqt tugaganligi sababli test avtomatik yakunlandi.'}\n\n🏆 Natijalar tez orada e'lon qilinadi!`,
-                    {parse_mode:'HTML'}
-                );
-            } catch {}
-        }));
-        if (i+chunkSize < parts.length) await new Promise(r => setTimeout(r,600));
-    }
-    db.tournament.isActive = false;
-    saveDb(db);
-    console.log(`✅ Deadline: ${finished} yangi yakunladi`);
-}
 // ── Haftalik progress xabari: har dushanba soat 09:00 ────────────────
 cron.schedule('0 9 * * 1', async () => {
     try {
@@ -3453,7 +3087,7 @@ cron.schedule('*/15 * * * *', () => {
                     sessions[key].data.index = undefined;
                     sessions[key].data.score = 0;
                     sessions[key].data.wrongs = [];
-                    sessions[key].data.isTurbo = false;
+
                     cleaned++;
                 }
             }
@@ -3462,49 +3096,6 @@ cron.schedule('*/15 * * * *', () => {
     } catch(e) { console.error('[session-cleanup]', e.message); }
 });
 
-cron.schedule('* * * * *', async () => {
-    const now = new Date();
-    const currentTime = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
-    const db = getDb();
-    const tour = db.tournament;
-    if (!tour?.isActive || !tour.time) return;
-    if (tour.time === currentTime && !tour.started) {
-        const totalMs = (tour.count||30) * 30 * 1000;
-        const deadlineTime = Date.now() + totalMs;
-        db.tournament.started = true; db.tournament.startedAt = Date.now(); db.tournament.deadlineTime = deadlineTime;
-        saveDb(db);
-        scheduleTourDeadline(deadlineTime);
-        const parts = tour.participants || [];
-        const chunkSize = 25;
-        for (let i = 0; i < parts.length; i += chunkSize) {
-            const chunk = parts.slice(i, i+chunkSize);
-            await Promise.allSettled(chunk.map(uid =>
-                bot.telegram.sendMessage(uid,
-                    `🔔 <b>MUSOBAQA BOSHLANDI!</b>\n\n📅 <b>${tour.date}</b> · 🕒 <b>${tour.time}</b>\n📝 Savollar: <b>${tour.count} ta</b>\n⏱ Umumiy vaqt: <b>${Math.round(totalMs/60000)} daqiqa</b>\n\n⚠️ Testni boshlamasangiz, <b>0 ball</b> bilan yakunlanadi!\n\n👇 Testni boshlang:`,
-                    {parse_mode:'HTML',...Markup.inlineKeyboard([[Markup.button.callback('🏁 TESTNI BOSHLASH ▶️','start_actual_tour')]])}
-                ).catch(()=>{})
-            ));
-            if (i+chunkSize < parts.length) await new Promise(r => setTimeout(r,500));
-        }
-        return;
-    }
-    if (tour.started && tour.deadlineTime && Date.now() >= tour.deadlineTime && tour.isActive) {
-        console.log('🏁 Cron zahira: deadline o\'tib ketgan, tugatmoqda...');
-        await forceFinishAllParticipants();
-    }
-});
-(async () => {
-    await new Promise(r => setTimeout(r,3000));
-    try {
-        const db = getDb();
-        const tour = db.tournament;
-        if (tour?.isActive && tour.started && tour.deadlineTime) {
-            const remaining = tour.deadlineTime - Date.now();
-            if (remaining > 0) { console.log(`🔄 Bot restart: deadline tiklandi (${Math.round(remaining/1000)}s)`); scheduleTourDeadline(tour.deadlineTime); }
-            else { console.log('⚠️ Bot restart: deadline o\'tib ketgan'); await forceFinishAllParticipants(); }
-        }
-    } catch (err) { console.error('[Restart recovery]', err.message); }
-})();
 
 // ============================================================
 // EXPRESS API
@@ -4273,53 +3864,8 @@ app.post('/api/admin/add-score', async (req, res) => {
     } catch (err) { console.error('[admin/add-score]', err.message); res.status(500).json({error:err.message}); }
 });
 
-// ─── Tournament ────────────────────────────────────────────────────
-app.get('/api/tournament', (req, res) => {
-    const db = getDb();
-    const tour = db.tournament || {isActive:false};
-    if (tour.participants?.length) {
-        tour.participantDetails = tour.participants.map(id => {
-            const u = db.users[id];
-            return u ? {id, name:u.name||'Foydalanuvchi', username:(u.username||'').replace('@',''), univ:u.univ||'—', kurs:u.kurs||'—', tourScore:u.tourScore||0, isVip:u.isVip||false} : {id, name:"Noma'lum", username:''};
-        });
-    }
-    res.json(tour);
-});
-app.post('/api/tournament/add-all', async (req, res) => {
-    try {
-        const db = getDb();
-        const tour = db.tournament;
-        if (!tour?.isActive) return res.status(400).json({error:'Musobaqa faol emas'});
-        const allUserIds = Object.keys(db.users).map(id => parseInt(id)).filter(id => !isNaN(id));
-        let added = 0;
-        for (const uid of allUserIds) { if (!tour.participants.includes(uid)) { tour.participants.push(uid); added++; } }
-        db.tournament = tour; saveDb(db);
-        let notified = 0;
-        for (const uid of allUserIds) { try { await bot.telegram.sendMessage(uid,`🏆 <b>Musobaqaga qo'shildingiz!</b>\n\n📅 ${tour.date||'—'}\n🕒 ${tour.time||'—'}\n📝 ${tour.count||'—'} ta savol`,{parse_mode:'HTML'}); notified++; } catch {} }
-        res.json({ success:true, total:allUserIds.length, added, notified });
-    } catch (err) { res.status(500).json({error:'Xatolik'}); }
-});
-app.post('/api/tournament/add-user', async (req, res) => {
-    try {
-        const { userId } = req.body;
-        const db = getDb();
-        const tour = db.tournament;
-        if (!tour?.isActive) return res.status(400).json({error:'Musobaqa faol emas'});
-        const uid = parseInt(userId);
-        if (isNaN(uid)||!db.users[uid]) return res.status(404).json({error:'Foydalanuvchi topilmadi'});
-        if (!tour.participants.includes(uid)) { tour.participants.push(uid); db.tournament=tour; saveDb(db); await bot.telegram.sendMessage(uid,`🏆 <b>Musobaqaga qo'shildingiz!</b>\n\n📅 ${tour.date||'—'} · 🕒 ${tour.time||'—'}`,{parse_mode:'HTML'}).catch(()=>{}); }
-        res.json({ success:true, name:db.users[uid].name||'Foydalanuvchi' });
-    } catch (err) { res.status(500).json({error:'Xatolik'}); }
-});
-app.post('/api/reject', async (req, res) => {
-    const db = getDb();
-    db.tournament = {isActive:false, date:null, time:null, participants:[]};
-    saveDb(db);
-    for (const id of Object.keys(db.users||{})) {
-        await bot.telegram.sendMessage(id,"🚫 <b>E'lon:</b> Rejalashtirilgan musobaqa bekor qilindi.",{parse_mode:'HTML',...Markup.keyboard([['📝 Akademik yozuv','📜 Tarix'],['➕ Matematika','📊 Reyting'],['👤 Profil']]).resize()}).catch(()=>{});
-    }
-    res.json({ success:true });
-});
+// ─── Musobaqa olib tashlangan: eski web ilova uchun bo'sh javob ───
+app.get('/api/tournament', (req, res) => res.json({ isActive: false, participants: [] }));
 
 // ─── Web score ─────────────────────────────────────────────────────
 app.post('/api/web-score', (req, res) => {

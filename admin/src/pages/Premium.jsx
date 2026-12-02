@@ -3,6 +3,7 @@ import { Check, X, ImageOff, ZoomIn, Link2, Trash2, Gift, Save, Wallet, Users, T
 import { Card, CardHeader, PageHeader, Badge, Avatar, Tabs, Modal, Loading, ErrorBox, Empty, StatCard, Toggle, som, ago, date } from '../components/ui.jsx';
 import { useAction } from '../components/Layout.jsx';
 import { api, apiBlobUrl, useApi } from '../data/api.js';
+import OldPayments from './Payments.jsx';
 
 // ============================================================
 // ⭐ Premium va to'lovlar: noyob summa bilan avtomatik tasdiq (userbot),
@@ -325,6 +326,7 @@ export default function Premium() {
           { value: 'notices', label: 'Bank xabarlari' },
           { value: 'settings', label: 'Premium berish va sozlamalar' },
           { value: 'stats', label: 'Statistika' },
+          { value: 'archive', label: 'Arxiv (eski VIP cheklar)' },
         ]} />
       </div>
       {tab === 'payments' && <PaymentsTab />}
@@ -333,6 +335,7 @@ export default function Premium() {
       {tab === 'notices' && <NoticesTab />}
       {tab === 'settings' && <GiveAndSettings />}
       {tab === 'stats' && <StatsTab />}
+      {tab === 'archive' && <OldPayments embedded />}
     </>
   );
 }
