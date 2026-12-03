@@ -881,6 +881,7 @@ const onboarding = require('./lib/onboarding')(bot, {
 const payments = require('./lib/payments')(bot, {
     DATA_DIR, getDb, saveDb, getSettings, saveSettings, readJSON, writeJSON, ADMIN_ID, esc: escapeHTML, library,
     giveVip: (id, days, opts) => adminPanel.giveVip(id, days, opts), getVipUsers: () => vipUsers,
+    onPaid: (uid) => uploadFeature.onPremiumActivated(uid),
 });
 // 💳 Userbot (CardXabar): admin /userbot → QR → avto-tasdiq. Buyruq/parol handlerlari erta ro'yxatdan o'tadi
 const userbot = require('./lib/userbot').createUserbot({
