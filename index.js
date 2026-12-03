@@ -908,18 +908,17 @@ const leaderboard = require('./lib/leaderboard').createLeaderboard({
 app.use('/api/leaderboard', leaderboard.router);
 bot.hears(i18n.t('uz', 'btn_premium'), (ctx) => payments.showPremium(ctx));
 
-// Tayyor fan (Kompyuter tarmoqlari) — faqat admin kutubxonasida turadi (yashirin).
-// Talabalar kabinetiga qo'shilmaydi: har kim faqat o'zi yuklagan (yoki kutubxonadan ulangan) testlarni ko'radi
+// "Kompyuter tarmoqlari" tayyor testi o'chirilgan: hech kimning kabinetida yo'q, kutubxonada ham yo'q.
+// Uning savollari va to'g'ri javoblari faqat SAVOLLAR BANKIDA qoladi: kimdir shu savollarni yuklasa,
+// javoblar bankdan olinadi — AI chaqirilmaydi (token sarflanmaydi). Talaba o'zi yuklagan test sifatida oladi.
 const BUILTIN_TEST_ID = 'kt';
 function ensureBuiltinTest() {
     const src = SUBJECTS.kompyuter_tarmoqlari;
-    if (!src?.questions?.length) return;
-    const questions = src.questions.filter((q) => q?.q && Array.isArray(q.options)).map((q) => ({ q: q.q, options: q.options, correct: q.options.indexOf(q.a) >= 0 ? q.options.indexOf(q.a) : null }));
-    const t = library.getTest(BUILTIN_TEST_ID);
-    if (!t) library.createTest({ id: BUILTIN_TEST_ID, ownerId: null, title: src.name || 'Kompyuter tarmoqlari', questions, builtin: true });
-    else library.addToTest(BUILTIN_TEST_ID, questions);
-    // Yuklangan fayllar unga moslashtirilmaydi — talaba o'z testini oladi
-    if (!library.getTest(BUILTIN_TEST_ID)?.hiddenTest) library.updateTest(BUILTIN_TEST_ID, { hiddenTest: true });
+    if (src?.questions?.length) {
+        const questions = src.questions.filter((q) => q?.q && Array.isArray(q.options)).map((q) => ({ q: q.q, options: q.options, correct: q.options.indexOf(q.a) >= 0 ? q.options.indexOf(q.a) : null }));
+        bank.addQuestions(questions); // faqat bank (testga bog'lanmaydi)
+    }
+    if (library.getTest(BUILTIN_TEST_ID)) { library.deleteTest(BUILTIN_TEST_ID); console.log("🗑 [Kutubxona] 'Kompyuter tarmoqlari' tayyor testi o'chirildi (savollar bankda qoldi)"); }
 }
 
 // Tugatgan test/takrorlashdan keyin: kanal obunasi bir marta eslatiladi
