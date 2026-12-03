@@ -931,7 +931,7 @@ function extraMenuRows() {
 // Universitetida umumiy testlar soni (tayyor fanlarsiz)
 function universityTestCount(key) {
     if (!key) return 0;
-    return library.allTests().filter((t) => !t.builtin && !t.isPrivate && t.univKey === key).length;
+    return library.allTests().filter((t) => !t.builtin && t.univKey === key).length;
 }
 // Universitetida birinchi bo'lib umumiy test yuklagan talabaga bepul Premium (bir marta)
 async function rewardFirstUniversityTest(ctx, uid, t) {
@@ -939,12 +939,12 @@ async function rewardFirstUniversityTest(ctx, uid, t) {
     const s = payments.settings();
     if (!u || u.firstUnivUploadRewarded || !(s.firstUploadPremiumDays > 0)) return;
     const key = onboarding.univKeyOf(u);
-    const others = library.allTests().filter((x) => x.id !== t.id && !x.builtin && !x.isPrivate && x.univKey === key);
+    const others = library.allTests().filter((x) => x.id !== t.id && !x.builtin && x.univKey === key);
     const answered = library.questionsOf(t.id).filter((q) => q.a).length;
     if (!key || others.length || answered < s.firstUploadMinQuestions) return;
     u.firstUnivUploadRewarded = true; saveDb(db);
     await adminPanel.giveVip(uid, s.firstUploadPremiumDays, { notify: false }).catch(() => {});
-    await ctx.replyWithHTML(`🎁 <b>Rahmat!</b> Siz universitetingiz uchun birinchi umumiy testni yukladingiz.\n⭐ Sizga <b>${s.firstUploadPremiumDays} kun bepul Premium</b> berildi!`).catch(() => {});
+    await ctx.replyWithHTML(`🎁 <b>Rahmat!</b> Siz universitetingiz uchun birinchi testni yukladingiz.\n⭐ Sizga <b>${s.firstUploadPremiumDays} kun bepul Premium</b> berildi!`).catch(() => {});
 }
 
 async function onUserRegistered(ctx, cu) {
@@ -954,7 +954,7 @@ async function onUserRegistered(ctx, cu) {
     const days = payments.settings().firstUploadPremiumDays;
     if (universityTestCount(onboarding.univKeyOf(cu)) < 3) {
         await ctx.replyWithHTML(
-            `📚 <b>Universitetingiz uchun hali testlar kam.</b>\n\nBirinchi bo'lib test yuklang va universitetingiz talabalari bilan ulashing${days > 0 ? ` — sizga <b>${days} kun bepul Premium</b> 🎁` : ''}.`,
+            `📚 <b>Universitetingiz uchun hali testlar kam.</b>\n\nBirinchi bo'lib test yuklang${days > 0 ? ` — sizga <b>${days} kun bepul Premium</b> 🎁` : ''}.`,
             Markup.inlineKeyboard([[Markup.button.callback('📤 Test yuklash', 'up:intro')]]),
         ).catch(() => {});
     }
