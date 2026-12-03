@@ -25,6 +25,7 @@ function UserDetail({ id }) {
         <dt className="text-slate-500">Ro'yxatdan o'tgan</dt><dd>{u.registeredAt ? date(u.registeredAt) : u.isRegistered ? 'Ha' : "Yo'q"}</dd>
         <dt className="text-slate-500">Premium</dt><dd className={u.premiumUntil ? 'font-medium text-amber-600' : ''}>{pu}</dd>
         <dt className="text-slate-500">Bepul yuklash</dt><dd>{u.freeUploadsLeft} / {u.freeUploads} qoldi</dd>
+        <dt className="text-slate-500">AI xarajati</dt><dd>bugun ${u.aiToday.toFixed(3)}{u.aiDailyCap !== null ? ` / $${u.aiDailyCap.toFixed(2)}` : ''} · oy ${u.aiMonth.toFixed(3)}</dd>
         <dt className="text-slate-500">Til</dt><dd>{u.lang}</dd>
         <dt className="text-slate-500">Reytingda</dt><dd>{u.hideFromLeaderboard ? '🙈 yashirin' : "👁 ko'rinadi"}</dd>
       </dl>
