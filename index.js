@@ -944,7 +944,7 @@ async function rewardFirstUniversityTest(ctx, uid, t) {
     if (!key || others.length || answered < s.firstUploadMinQuestions) return;
     u.firstUnivUploadRewarded = true; saveDb(db);
     await adminPanel.giveVip(uid, s.firstUploadPremiumDays, { notify: false }).catch(() => {});
-    await ctx.replyWithHTML(`🎁 <b>Rahmat!</b> Siz universitetingiz uchun birinchi umumiy testni yukladingiz.\n⭐ Sizga <b>${s.firstUploadPremiumDays} kun bepul Premium</b> berildi!`).catch(() => {});
+    await ctx.replyWithHTML(`🎁 <b>Rahmat!</b> Siz universitetingiz uchun birinchi testni yukladingiz.\n⭐ Sizga <b>${s.firstUploadPremiumDays} kun bepul Premium</b> berildi!`).catch(() => {});
 }
 
 async function onUserRegistered(ctx, cu) {
@@ -954,7 +954,7 @@ async function onUserRegistered(ctx, cu) {
     const days = payments.settings().firstUploadPremiumDays;
     if (universityTestCount(onboarding.univKeyOf(cu)) < 3) {
         await ctx.replyWithHTML(
-            `📚 <b>Universitetingiz uchun hali testlar kam.</b>\n\nBirinchi bo'lib test yuklang va universitetingiz talabalari bilan ulashing${days > 0 ? ` — sizga <b>${days} kun bepul Premium</b> 🎁` : ''}.`,
+            `📚 <b>Universitetingiz uchun hali testlar kam.</b>\n\nBirinchi bo'lib test yuklang${days > 0 ? ` — sizga <b>${days} kun bepul Premium</b> 🎁` : ''}.`,
             Markup.inlineKeyboard([[Markup.button.callback('📤 Test yuklash', 'up:intro')]]),
         ).catch(() => {});
     }
