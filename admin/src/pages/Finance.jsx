@@ -1,9 +1,70 @@
 import { ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
 import { Wallet, Cpu, TrendingUp, Gem, AlertTriangle } from 'lucide-react';
-import { Play } from 'lucide-react';
+import { Play, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { Card, CardHeader, StatCard, PageHeader, Badge, Avatar, Loading, ErrorBox, Empty, som, usd, fmt, ago, date } from '../components/ui.jsx';
+const date_ = date;
 import { useAction } from '../components/Layout.jsx';
 import { api, useApi } from '../data/api.js';
+
+// 💵 Anthropic balansi: to'ldirishlar va qoldiq (taxminiy, AI so'rovlari narxidan hisoblanadi)
+function BalanceCard() {
+  const act = useAction();
+  const { data, reload } = useApi('/ai-balance', { refreshMs: 60000 });
+  const [amount, setAmount] = useState('5');
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [setVal, setSetVal] = useState('');
+  if (!data) return null;
+  const low = data.configured && data.remainingUsd < 1;
+  return (
+    <Card className="mb-5">
+      <CardHeader title="Anthropic balansi (API kalit hisobi)" subtitle="Console'da to'ldirganingizni shu yerga yozing — bot har bir AI so'rov narxini ayirib, qoldiqni ko'rsatadi (taxminiy)" />
+      <div className="grid grid-cols-1 gap-4 px-5 pb-5 pt-3 lg:grid-cols-3">
+        <div>
+          <p className="text-xs text-slate-500">Taxminiy qoldiq</p>
+          <p className={`text-3xl font-bold ${low ? 'text-rose-600' : 'text-emerald-700'}`}>{data.configured ? usd(Math.max(0, data.remainingUsd)) : '—'}</p>
+          {data.configured ? (
+            <p className="mt-1 text-xs text-slate-500">
+              Sarflandi: {usd(data.spentSinceUsd)} · Jami to'ldirilgan: {usd(data.totalTopupsUsd)}
+              {data.lastTopup && <><br />Oxirgi to'ldirish: {date_(data.lastTopup.at)} — {usd(data.lastTopup.amountUsd)}</>}
+              <br />{data.perDayUsd > 0 ? `Kuniga ~${usd(data.perDayUsd)} → taxminan ${Math.floor(data.daysLeft)} kunga yetadi` : "Oxirgi 7 kunda AI ishlatilmagan"}
+            </p>
+          ) : <p className="mt-1 text-xs text-slate-500">Hali to'ldirish kiritilmagan. O'ngdagi formaga Console'da solgan summangizni yozing.</p>}
+          {low && <p className="mt-2 rounded-lg bg-rose-50/80 px-2 py-1 text-xs text-rose-700">Balans kam! Console → Billing'da to'ldiring.</p>}
+        </div>
+        <div className="rounded-xl bg-white/50 p-3">
+          <p className="text-sm font-medium">💳 To'ldirdim</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <input type="number" min="1" step="1" className="input !w-24" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <input type="date" className="input !w-40" value={date} onChange={(e) => setDate(e.target.value)} />
+            <button className="btn-dark" onClick={() => act(() => api('/ai-balance', { method: 'POST', body: { type: 'topup', amountUsd: Number(amount), date } }), `✅ $${amount} yozildi`).then(reload)}>Qo'shish</button>
+          </div>
+          <p className="mt-3 text-sm font-medium">⚖️ Tenglashtirish</p>
+          <p className="text-xs text-slate-500">Console → Billing'dagi haqiqiy qoldiqni yozing — hisob shundan davom etadi.</p>
+          <div className="mt-2 flex gap-2">
+            <input type="number" min="0" step="0.01" placeholder="masalan 4.37" className="input !w-28" value={setVal} onChange={(e) => setSetVal(e.target.value)} />
+            <button className="btn-light" disabled={setVal === ''} onClick={() => act(() => api('/ai-balance', { method: 'POST', body: { type: 'set', amountUsd: Number(setVal) } }), '✅ Qoldiq tenglashtirildi').then(() => { setSetVal(''); reload(); })}>Saqlash</button>
+          </div>
+        </div>
+        <div>
+          <p className="mb-1 text-sm font-medium">Tarix</p>
+          {data.entries.length ? (
+            <ul className="max-h-44 space-y-1 overflow-y-auto text-sm">
+              {data.entries.map((e) => (
+                <li key={e.id} className="flex items-center gap-2 rounded-lg bg-white/50 px-2 py-1">
+                  <span className="w-20 text-xs text-slate-500">{date_(e.at)}</span>
+                  <span className="flex-1">{e.type === 'set' ? '⚖️ qoldiq' : "💳 to'ldirildi"}</span>
+                  <b>{usd(e.amountUsd)}</b>
+                  <button className="text-slate-300 hover:text-rose-500" title="O'chirish" onClick={() => act(() => api(`/ai-balance/${e.id}`, { method: 'DELETE' }), "O'chirildi").then(reload)}><Trash2 size={14} /></button>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-xs text-slate-400">Bo'sh</p>}
+        </div>
+      </div>
+    </Card>
+  );
+}
 
 // 🤖 AI navbati: javobsiz savollar AI javobini kutmoqda
 function AiQueueCard() {
@@ -61,6 +122,8 @@ export default function Finance() {
           <p className="text-sm">AI o'chiq: serverda <code className="rounded bg-white/70 px-1">ANTHROPIC_API_KEY</code> o'rnatilmagan. Parser ishlaydi, AI tugmalari yashirilgan.</p>
         </Card>
       )}
+
+      <BalanceCard />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard icon={Wallet} tone="emerald" title="Shu oy daromad" value={som(cur.revenue)} change={prev.revenue ? Math.round(((cur.revenue - prev.revenue) / prev.revenue) * 100) : undefined} hint={`O'tgan oy: ${som(prev.revenue)}`} />
