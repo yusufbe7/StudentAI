@@ -18,7 +18,8 @@ const LIMITS = [
   { key: 'freeAiExtractChars', label: "Bepul AI o'qish chegarasi (belgi)" },
   { key: 'freeExplainDaily', label: 'Bepul tushuntirish / kun' },
   { key: 'vipExplainDaily', label: 'Premium tushuntirish / kun' },
-  { key: 'freeSolveMax', label: 'Bepul AI javob (savolgacha)' },
+  { key: 'aiDailyCentsFree', label: 'Bepul: kunlik AI xarajati (sent, 100 = $1)' },
+  { key: 'aiDailyCentsPremium', label: 'Premium: kunlik AI xarajati (sent, 100 = $1)' },
   { key: 'maxFileMb', label: 'Fayl hajmi chegarasi (MB)' },
 ];
 const DANGER = {
