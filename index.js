@@ -931,7 +931,7 @@ function extraMenuRows() {
 // Universitetida umumiy testlar soni (tayyor fanlarsiz)
 function universityTestCount(key) {
     if (!key) return 0;
-    return library.allTests().filter((t) => !t.builtin && !t.isPrivate && t.univKey === key).length;
+    return library.allTests().filter((t) => !t.builtin && t.univKey === key).length;
 }
 // Universitetida birinchi bo'lib umumiy test yuklagan talabaga bepul Premium (bir marta)
 async function rewardFirstUniversityTest(ctx, uid, t) {
@@ -939,7 +939,7 @@ async function rewardFirstUniversityTest(ctx, uid, t) {
     const s = payments.settings();
     if (!u || u.firstUnivUploadRewarded || !(s.firstUploadPremiumDays > 0)) return;
     const key = onboarding.univKeyOf(u);
-    const others = library.allTests().filter((x) => x.id !== t.id && !x.builtin && !x.isPrivate && x.univKey === key);
+    const others = library.allTests().filter((x) => x.id !== t.id && !x.builtin && x.univKey === key);
     const answered = library.questionsOf(t.id).filter((q) => q.a).length;
     if (!key || others.length || answered < s.firstUploadMinQuestions) return;
     u.firstUnivUploadRewarded = true; saveDb(db);
