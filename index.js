@@ -908,7 +908,8 @@ const leaderboard = require('./lib/leaderboard').createLeaderboard({
 app.use('/api/leaderboard', leaderboard.router);
 bot.hears(i18n.t('uz', 'btn_premium'), (ctx) => payments.showPremium(ctx));
 
-// Tayyor fan (Kompyuter tarmoqlari) kutubxonadagi test sifatida — har bir talaba kabinetida, yuklash hisoblanmaydi
+// Tayyor fan (Kompyuter tarmoqlari) — faqat admin kutubxonasida turadi (yashirin).
+// Talabalar kabinetiga qo'shilmaydi: har kim faqat o'zi yuklagan (yoki kutubxonadan ulangan) testlarni ko'radi
 const BUILTIN_TEST_ID = 'kt';
 function ensureBuiltinTest() {
     const src = SUBJECTS.kompyuter_tarmoqlari;
@@ -917,12 +918,8 @@ function ensureBuiltinTest() {
     const t = library.getTest(BUILTIN_TEST_ID);
     if (!t) library.createTest({ id: BUILTIN_TEST_ID, ownerId: null, title: src.name || 'Kompyuter tarmoqlari', questions, builtin: true });
     else library.addToTest(BUILTIN_TEST_ID, questions);
-}
-function linkBuiltin(uid) {
-    const db = getDb(); const u = db.users[uid];
-    if (!u || u.builtinLinked) return;
-    library.link(uid, BUILTIN_TEST_ID, { freeCount: payments.settings().freeQuestions });
-    u.builtinLinked = true; saveDb(db);
+    // Yuklangan fayllar unga moslashtirilmaydi — talaba o'z testini oladi
+    if (!library.getTest(BUILTIN_TEST_ID)?.hiddenTest) library.updateTest(BUILTIN_TEST_ID, { hiddenTest: true });
 }
 
 // Tugatgan test/takrorlashdan keyin: kanal obunasi bir marta eslatiladi
@@ -953,7 +950,6 @@ async function rewardFirstUniversityTest(ctx, uid, t) {
 async function onUserRegistered(ctx, cu) {
     const userId = ctx.from.id;
     stats.newUser();
-    linkBuiltin(userId);
     // Universitetida testlar kam bo'lsa — birinchi bo'lib yuklashga taklif (bepul Premium)
     const days = payments.settings().firstUploadPremiumDays;
     if (universityTestCount(onboarding.univKeyOf(cu)) < 3) {
@@ -2054,11 +2050,15 @@ ensureBuiltinTest();
         t.migratedToLibrary = true; uploadFeature.store.save(t);
         moved++;
     }
-    const db = getDb();
-    let linked = 0;
-    for (const [id, u] of Object.entries(db.users || {})) if (u?.isRegistered && !u.builtinLinked && /^\d+$/.test(id)) { library.link(id, BUILTIN_TEST_ID, { freeCount: payments.settings().freeQuestions }); u.builtinLinked = true; linked++; }
-    if (linked) saveDb(db);
-    if (moved || linked) console.log(`✅ [Kutubxona] ${moved} ta eski test ko'chirildi, ${linked} ta talabaga tayyor fan qo'shildi`);
+    // Bir martalik: "Kompyuter tarmoqlari" tayyor fanini barcha talabalar kabinetidan olib tashlash
+    const st0 = getSettings();
+    let unlinked = 0;
+    if (!st0.builtinRemovedFromCabinets) {
+        const db = getDb();
+        for (const id of Object.keys(db.users || {})) if (library.hasTest(id, BUILTIN_TEST_ID)) { library.unlink(id, BUILTIN_TEST_ID); unlinked++; }
+        st0.builtinRemovedFromCabinets = Date.now(); saveSettings(st0);
+    }
+    if (moved || unlinked) console.log(`✅ [Kutubxona] ${moved} ta eski test ko'chirildi, ${unlinked} ta kabinetdan tayyor fan olib tashlandi`);
     // Oldin yuklangan testlarga yuklovchining universitetini yozish (universitet statistikasi uchun)
     for (const t of library.allTests()) {
         if (t.univKey || !t.ownerId || t.builtin) continue;
